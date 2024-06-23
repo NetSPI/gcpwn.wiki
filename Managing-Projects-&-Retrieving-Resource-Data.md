@@ -39,7 +39,7 @@ Projects and their corresponding Project IDs are used throughout the tool. Proje
 
 GCPwn enumeration modules store resource data and metadata in SQLite tables as modules are being run. You could access these tables manually outside the tool with `sqlite3`, but GCPwn provides some easy commands to enumerate the data from within the tool:
 * Run `data tables` to get all the table names back, 
-* Run `data tables <table_name> --columns` to see column names for the select table
+* Run `data tables <table_name> --column-names` to see column names for the select table
 * Run `data tables <table_name> --columns column_name1,column_name2` to get the data back. 
 * Run `data tables <table_name> --columns column_name1,column_name2 --csv <output_filename>` to the command to save the output to a CSV file.
 ```
