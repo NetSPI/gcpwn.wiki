@@ -48,7 +48,7 @@ modules run <module_name> -h
 | `--iam` | Run `testIamPermissions` checks where supported |
 | `--get` | Perform deeper per-resource retrieval where supported |
 | `--download` | Download module-supported artifact/content output |
-| `--project-ids`, `--current-project`, `--all-projects` | Project-scoping selectors for modules that support project targeting |
+| `--project-id`, `--project-ids`, `--project-id-file`, `--current-project`, `--all-projects` | Project-scoping selectors for modules that support project targeting |
 | `-v`, `--debug` | Verbose/debug output where supported |
 
 Always verify module-specific flags with `modules run <module_name> -h`.
@@ -64,6 +64,7 @@ Always verify module-specific flags with `modules run <module_name> -h`.
   - Runs GCPwn's cross-service enumeration workflow from a single module.
   - Supports deep IAM checks (`--iam`, `--all-permissions`) as part of the run.
   - Supports centralized download routing while collecting data.
+  - Supports Resource Manager scoped-dive controls for org/folder/project IDs while still performing baseline Resource Manager discovery.
 
 **Supported Flags**
 
@@ -73,6 +74,16 @@ Always verify module-specific flags with `modules run <module_name> -h`.
 | `--threads` | Worker threads for region/zone fan-out. | int, default `3` |
 | `--regions-list` | Regions in comma-separated format. | e.g. `us-central1,us-east1` |
 | `--zones-list` | Zones in comma-separated format. | e.g. `us-central1-a,us-east1-b` |
+| `--project-allowlist` | Resource Manager project ID scoped-dive filter (inline). | accepts space/comma-separated project IDs |
+| `--project-allowlist-file` | Resource Manager project ID scoped-dive filter (file). | one ID per line |
+| `--folder-allowlist` | Resource Manager folder ID scoped-dive filter (inline). | numeric IDs only; space/comma-separated |
+| `--folder-allowlist-file` | Resource Manager folder ID scoped-dive filter (file). | numeric IDs only; one ID per line |
+| `--org-allowlist` | Resource Manager organization ID scoped-dive filter (inline). | numeric IDs only; space/comma-separated |
+| `--org-allowlist-file` | Resource Manager organization ID scoped-dive filter (file). | numeric IDs only; one ID per line |
+| `--parent-allowlist-folder` | Parent folder scope constraint (inline). | numeric IDs only; intersects descendants with direct allowlist scope |
+| `--parent-allowlist-folder-file` | Parent folder scope constraint (file). | numeric IDs only; one ID per line |
+| `--parent-allowlist-org` | Parent organization scope constraint (inline). | numeric IDs only; intersects descendants with direct allowlist scope |
+| `--parent-allowlist-org-file` | Parent organization scope constraint (file). | numeric IDs only; one ID per line |
 | `--all-resource-permissions`, `--all-permissions` | For Resource Manager, pass full large permission test set. | alias pair, `dest=all_resource_permissions` |
 | `--download` | Enable download token routing. | optional value, default token set when passed with no value |
 | `--dont-download` | Exclude download tokens/categories from `--download`. | comma-separated |
@@ -80,6 +91,16 @@ Always verify module-specific flags with `modules run <module_name> -h`.
 | `--get` | Fetch deeper per-resource metadata where supported. | `store_true` |
 | `--debug` | Enable debug logging. | `store_true` |
 | Service selector flags | Restrict run to selected services instead of full sweep. | `--api-keys, --app-engine, --artifact-registry, --cloud-batch, --cloud-bigquery, --cloud-bigtable, --cloud-build, --cloud-composer, --cloud-compute, --cloud-compute-lb, --cloud-compute-network, --cloud-compute-resources, --cloud-dns, --cloud-firestore, --cloud-functions, --cloud-iam, --cloud-kms, --cloud-pubsub, --cloud-redis, --cloud-run, --cloud-secretsmanager, --cloud-sql, --cloud-storage, --cloud-tasks, --gke, --resource-manager, --service-directory, --storage-transfer, --workspace-cloud-identity` |
+
+Scoped-dive behavior notes:
+
+- `enum_all` still performs broad Resource Manager discovery.
+- If no allowlist flags are provided, all discovered resources/projects are in scope.
+- When any allowlist flag is provided (`--project-allowlist*`, `--folder-allowlist*`, `--org-allowlist*`), deeper Resource Manager actions (`--get`, `--iam`, recursive dive) are scoped to those IDs.
+- If you provide one direct allowlist type (for example project allowlist only), the other resource types are treated as out of scope unless explicitly allowlisted.
+- Parent allowlist flags (`--parent-allowlist-folder*`, `--parent-allowlist-org*`) apply descendant filtering (any nested depth). With direct allowlists present, effective scope is an intersection; with parent-only allowlists, scope becomes all descendants under those parents.
+- When any allowlist flag is provided, non-Resource-Manager service modules are only executed for projects that resolve into the effective allowlist scope.
+- Exception: `enum_policy_bindings` is still invoked once at the end of `enum_all` (final loop) to build policy-binding cache/output.
 
 **Example Module Commands**
 
@@ -95,6 +116,12 @@ modules run enum_all --cloud-compute --cloud-storage --regions-list us-central1
 
 # TLDR: Enable download routing, but exclude large content buckets
 modules run enum_all --download --dont-download buckets
+
+# TLDR: Keep broad Resource Manager discovery but scope deep dive to selected IDs
+modules run enum_all --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
+
+# TLDR: Scope to descendants under parent folders/orgs
+modules run enum_all --parent-allowlist-folder-file parent_folders.txt --parent-allowlist-org 123456789012
 ```
 
 <a id="enum_policy_bindings"></a>
@@ -104,8 +131,13 @@ modules run enum_all --download --dont-download buckets
 - **Service Group:** `Everything`
 - **What It Does:**
   - Collects IAM policy bindings across the discovered resource tree.
+  - Reads from cached workspace resource tables; previously enumerated resources can still be included.
   - Uses Cloud Asset Inventory when available.
   - Falls back to per-service APIs for Storage, BigQuery, Compute, Functions, Secrets, KMS, Run, Pub/Sub, Spanner, Service Directory, Cloud Tasks, and Artifact Registry.
+
+Cache behavior note:
+- `enum_all` allowlists control which service modules run, but `enum_policy_bindings` operates on cached resources already in the workspace DB.
+- If you previously enumerated resources outside the current allowlist, those resources can still be included when `enum_policy_bindings` runs.
 
 **Supported Flags**
 

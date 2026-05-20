@@ -9,6 +9,21 @@ modules run enum_all --iam
 modules run enum_policy_bindings --ensure-tree
 ```
 
+If you need to constrain deep Resource Manager checks to specific IDs while retaining broad discovery:
+
+```bash
+modules run enum_all --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
+```
+
+With allowlists present:
+- `enum_all` still performs broad Resource Manager discovery.
+- If no allowlist flags are supplied, all discovered resources/projects are treated as in scope.
+- non-Resource-Manager service modules only run for projects that resolve into the effective allowlist scope.
+- If only one direct allowlist type is provided, other direct resource types are out of scope unless explicitly allowlisted.
+- Parent allowlist flags constrain by descendant hierarchy depth and intersect with direct allowlists when both are present.
+- Exception: `enum_policy_bindings` still runs once on the final `enum_all` loop.
+- `enum_policy_bindings` reads cached workspace resources; if you previously enumerated resources outside the allowlist, those can still be included unless you reset/clean cache first.
+
 `enum_policy_bindings` supports service scoping:
 
 ```bash

@@ -34,6 +34,16 @@ User A --> compute_admin@project:A --> Compute Resources in Project A
 User B --> storage_admin@project:A --> Storage Resources in Project A
 ```
 
+Service-account principal sets are also expanded in resource expansion mode:
+
+```text
+principalSet://cloudresourcemanager.googleapis.com/projects/<PROJECT_NUMBER>/type/ServiceAccount
+  -> GCP_PRINCIPAL_SET
+  -> serviceAccount:<email>
+```
+
+Equivalent principal-set membership expansion is emitted for folder and organization scopes as well.
+
 Basic-role example:
 
 ```text

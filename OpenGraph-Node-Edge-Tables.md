@@ -21,6 +21,7 @@ Coverage note:
 | `GoogleUser` | Human IAM principal (`user:<email>`) | users/groups + IAM binding stages |
 | `GoogleGroup` | Group principal (`group:<email>`) | users/groups + IAM binding stages |
 | `GCPServiceAccount` | Service account principal (`serviceAccount:<email>`) | IAM binding + resource expansion stages |
+| `GCPPrincipalSet` | Principal set principal (`principalSet://...`) | IAM binding + resource expansion stages |
 | `GCPDomainPrincipal` | Domain principal (`domain:<domain>`) | users/groups stage |
 | `GCPAllUsers` / `GCPAllAuthenticatedUsers` | Global wildcard principal nodes | IAM binding stage |
 | `GCPPrincipal` | Generic fallback principal type | IAM binding stage |
@@ -65,6 +66,7 @@ Coverage note:
 | `EXISTS_IN_PROJECT` | Resource is modeled inside a project | resource expansion stage |
 | `EXECUTES_WITH` | Compute instance executes as attached service account | resource expansion stage |
 | `GCP_SERVICE_ACCOUNT_KEY_FOR` | Service account key belongs to service account | resource expansion stage |
+| `GCP_PRINCIPAL_SET` | Principal set includes service account membership | resource expansion stage |
 
 ### Inferred edge family
 
@@ -77,6 +79,31 @@ Examples:
 - `INFERRED_RESET_COMPUTE_STARTUP_SA`
 - `INFERRED_START_COMPUTE_STARTUP_SA`
 - `INFERRED_CAN_MODIFY_PROJECT_IAM`
+
+## Cloud Resource Manager ServiceAccount Principal Sets
+
+OpenGraph expands Cloud Resource Manager principal sets for service accounts into explicit membership edges:
+
+- `principalSet://cloudresourcemanager.googleapis.com/projects/<PROJECT_NUMBER>/type/ServiceAccount`
+- `principalSet://cloudresourcemanager.googleapis.com/folders/<FOLDER_NUMBER>/type/ServiceAccount`
+- `principalSet://cloudresourcemanager.googleapis.com/organizations/<ORG_NUMBER>/type/ServiceAccount`
+
+Graph shape:
+
+```text
+principalSet://cloudresourcemanager.googleapis.com/.../type/ServiceAccount
+  -> GCP_PRINCIPAL_SET
+  -> serviceAccount:<email>
+```
+
+Interpretation note:
+
+- `GCP_PRINCIPAL_SET` only models principal-set membership, not permission grants by itself.
+- Effective access still comes from the IAM binding path:
+  `principalSet://... -> HAS_IAM_BINDING -> binding -> target resource`
+- So even when a folder/org principal set member is bound at project scope, the grant still applies to that bound project resource (not arbitrary resources in other projects).
+
+Reference: [Google Cloud principal identifiers](https://docs.cloud.google.com/iam/docs/principal-identifiers)
 
 ## Dangerous Rule Edges
 

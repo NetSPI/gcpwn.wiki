@@ -165,7 +165,21 @@ modules run enum_all --iam --download
 
 # Deeper pass (large Resource Manager permission sets)
 modules run enum_all --iam --all-permissions --download
+
+# Scoped Resource Manager deep-dive while still discovering broadly
+modules run enum_all --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 ```
+
+Allowlist note:
+- If no allowlist flags are supplied, `enum_all` treats all discovered resources/projects as in scope.
+- Inline allowlist flags (`--project-allowlist`, `--folder-allowlist`, `--org-allowlist`) take literal IDs.
+- `--*-allowlist-file` flags take file paths (one ID per line).
+- `--parent-allowlist-folder*` and `--parent-allowlist-org*` constrain scope to descendants (any nested depth).
+- With both direct and parent allowlists, effective scope is their intersection. With parent-only allowlists, scope is all descendants under those parents.
+- If only one direct allowlist type is provided, other direct resource types are treated as out of scope unless also allowlisted.
+- With allowlists present, `enum_all` still runs baseline Resource Manager discovery, but non-Resource-Manager modules run only for projects inside the effective allowlist scope.
+- Exception: `enum_policy_bindings` still runs once at the end of `enum_all`.
+- `enum_policy_bindings` uses cached workspace resources, so resources enumerated in earlier runs (including outside the current allowlist) may still be included.
 
 5. Analyze and export what was collected:
 
