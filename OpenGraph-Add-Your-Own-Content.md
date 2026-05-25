@@ -526,7 +526,7 @@ secret:projects/prod-a/secrets/payroll-api-key
 3. Rebuild OpenGraph:
 
 ```bash
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
 ```
 
 4. Import into BloodHound and verify:

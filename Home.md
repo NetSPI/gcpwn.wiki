@@ -33,7 +33,7 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 modules run enum_all --iam
 modules run enum_policy_bindings --ensure-tree
 modules run process_iam_bindings
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
 ```
 
 Export collected data:

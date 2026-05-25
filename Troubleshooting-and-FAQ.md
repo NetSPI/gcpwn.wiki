@@ -38,7 +38,7 @@ Then rerun:
 data export excel
 ```
 
-## `enum_gcp_cloud_hound_data` says IAM policy data is missing
+## `process_og_gcpwn_data` says IAM policy data is missing
 
 Run IAM policy collection first:
 

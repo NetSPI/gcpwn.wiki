@@ -17,7 +17,7 @@ This page covers the two flags that most change OpenGraph size and shape:
 Use this when you want inheritance-aware pathing. For example, if a binding is attached at the organization level, you might not see the privilege escalation in the graph if you don't factor in inheritance. `--expand-inherited` makes sure that the organization binding propagates downwards to the projects which in turn can register priv escalation edges as it falls within an expected scope.
 
 ```bash
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
 ```
 
 Typical use cases:
@@ -30,7 +30,7 @@ Typical use cases:
 Use this when you want broader IAM relationship coverage. For example, you might want to see all bindings attached to `user:alice@example.com` even if the binding does not lead to privilege escalation.
 
 ```bash
-modules run enum_gcp_cloud_hound_data --include-all --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --include-all --reset --out Bloodhound_Output.json
 ```
 
 Typical use cases:
@@ -41,7 +41,7 @@ Typical use cases:
 ## Combined Mode
 
 ```bash
-modules run enum_gcp_cloud_hound_data --expand-inherited --include-all --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --include-all --reset --out Bloodhound_Output.json
 ```
 
 This is maximum coverage and maximum noise.

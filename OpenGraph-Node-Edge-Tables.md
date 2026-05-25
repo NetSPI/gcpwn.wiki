@@ -31,6 +31,7 @@ Coverage note:
 | `GCPIamSimpleBinding` | Binding node used for principal -> binding -> resource modeling | IAM binding stage |
 | `GCPIamMultiBinding` | Combo binding node for multi-permission rule matches | IAM binding multi-permission stage |
 | `GCPServiceAccountKey` | Service account key node | resource expansion stage |
+| `GCPExternalIdentitySource` | Synthetic external identity source used to highlight broad/no-condition federation trust | resource expansion stage |
 | `GCPIamCapability` | Optional intermediate capability node for combo-hop rules | IAM binding multi-permission stage |
 | `GCPIamBinding` / `GCPIamGrant` | Compatibility/internal IAM graph node aliases used by styling and export logic | internal compatibility layer |
 
@@ -42,6 +43,7 @@ Coverage note:
 | `GCPComputeInstance` | Compute Engine |
 | `GCPCloudFunction` | Cloud Functions |
 | `GCPCloudRunService`, `GCPCloudRunJob` | Cloud Run |
+| `GCPWorkloadIdentityPool`, `GCPWorkloadIdentityProvider` | IAM Workload Identity Federation |
 | `GCPCloudSQLInstance` | Cloud SQL |
 | `GCPArtifactRegistryRepo` | Artifact Registry |
 | `GCPBigQueryDataset`, `GCPBigQueryTable`, `GCPBigQueryRoutine` | BigQuery |
@@ -67,6 +69,9 @@ Coverage note:
 | `EXECUTES_WITH` | Compute instance executes as attached service account | resource expansion stage |
 | `GCP_SERVICE_ACCOUNT_KEY_FOR` | Service account key belongs to service account | resource expansion stage |
 | `GCP_PRINCIPAL_SET` | Principal set includes service account membership | resource expansion stage |
+| `WIF_PROVIDER_IN_POOL` | Workload Identity Provider belongs to Workload Identity Pool | resource expansion stage |
+| `WIF_PRINCIPAL_IN_POOL` | WIF principal or principal set belongs to a workload identity pool | resource expansion stage |
+| `GCP_FEDERATION_POSSIBLE` | No-condition external identity source can federate into a provider | resource expansion stage |
 
 ### Inferred edge family
 
@@ -78,6 +83,9 @@ Examples:
 
 - `INFERRED_RESET_COMPUTE_STARTUP_SA`
 - `INFERRED_START_COMPUTE_STARTUP_SA`
+- `INFERRED_CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`
+- `INFERRED_UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`
+- `INFERRED_CREATE_CLOUDSCHEDULER_JOB_AS_SA`
 - `INFERRED_CAN_MODIFY_PROJECT_IAM`
 
 ## Cloud Resource Manager ServiceAccount Principal Sets
@@ -91,19 +99,111 @@ OpenGraph expands Cloud Resource Manager principal sets for service accounts int
 Graph shape:
 
 ```text
-principalSet://cloudresourcemanager.googleapis.com/.../type/ServiceAccount
+serviceAccount:<email>
   -> GCP_PRINCIPAL_SET
-  -> serviceAccount:<email>
+  -> principalSet://cloudresourcemanager.googleapis.com/.../type/ServiceAccount
 ```
 
 Interpretation note:
 
 - `GCP_PRINCIPAL_SET` only models principal-set membership, not permission grants by itself.
 - Effective access still comes from the IAM binding path:
-  `principalSet://... -> HAS_IAM_BINDING -> binding -> target resource`
+  `serviceAccount:<email> -> GCP_PRINCIPAL_SET -> principalSet://... -> HAS_IAM_BINDING -> binding -> target resource`
 - So even when a folder/org principal set member is bound at project scope, the grant still applies to that bound project resource (not arbitrary resources in other projects).
+- Membership is dynamic with hierarchy changes. If a project moves into or out of a folder or organization, the service accounts included by that principal set change as well.
 
 Reference: [Google Cloud principal identifiers](https://docs.cloud.google.com/iam/docs/principal-identifiers)
+
+## Workload Identity Pools and Providers
+
+OpenGraph also expands cached IAM Workload Identity Federation resources into explicit nodes:
+
+```text
+project
+  -> EXISTS_IN_PROJECT
+  -> workload identity pool
+
+project
+  -> EXISTS_IN_PROJECT
+  -> workload identity provider
+
+workload identity provider
+  -> WIF_PROVIDER_IN_POOL
+  -> workload identity pool
+```
+
+Interpretation note:
+
+- This first-pass model is inventory/topology only.
+- It shows that a provider exists and which pool it belongs to.
+- It does not yet imply that any external identity can actually federate or that any service account impersonation path exists.
+
+OpenGraph also enriches workload identity pool principals seen in IAM bindings:
+
+- `principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/subject/<SUBJECT>`
+- `principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/group/<GROUP_ID>`
+- `principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/attribute.<ATTRIBUTE_NAME>/<ATTRIBUTE_VALUE>`
+- `principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/*`
+- `principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<PROJECT_ID>.svc.id.goog/kubernetes.serviceaccount.uid/<SERVICEACCOUNT_UID>`
+- `principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<PROJECT_ID>.svc.id.goog/namespace/<NAMESPACE>`
+- `principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<PROJECT_ID>.svc.id.goog/kubernetes.cluster/https://container.googleapis.com/v1/projects/<PROJECT_ID>/locations/<LOCATION>/clusters/<CLUSTER_NAME>`
+- Legacy GKE format: `serviceAccount:<PROJECT_ID>.svc.id.goog[<NAMESPACE>/<KSA>]`
+
+Graph shape:
+
+```text
+principal://... or principalSet://...
+  -> WIF_PRINCIPAL_IN_POOL
+  -> workload identity pool
+```
+
+Provider nodes are also enriched with configuration metadata such as:
+
+- `provider_source_kind`
+- `provider_type`
+- `issuer_uri`
+- `allowed_audiences`
+- `attribute_mapping`
+- `attribute_condition`
+- `has_attribute_condition`
+
+Currently recognized `provider_source_kind` values in the graph:
+
+- `github`
+- `gitlab`
+- `terraform`
+- `aws`
+- `azure`
+- `saml`
+- `oidc`
+- `unknown`
+
+For providers that have no attribute condition, OpenGraph emits a broad-trust external-source warning node:
+
+```text
+GitHubNoCondition / GitLabNoCondition / AWSNoCondition / ProviderNoCondition
+  -> GCP_FEDERATION_POSSIBLE
+  -> workload identity provider
+```
+
+Selector interpretation note:
+
+- `subject`, `group`, and `attribute.NAME` selectors are only fully satisfiable when at least one provider in the pool maps the corresponding value.
+- For GKE-managed pools (`<PROJECT_ID>.svc.id.goog`), GKE selector kinds are treated as natively supported (`kubernetes.serviceaccount.name`, `kubernetes.serviceaccount.uid`, `kubernetes.namespace`, `kubernetes.cluster`) even when external-provider mappings are not present.
+- OpenGraph records whether the selector appears supported by the currently discovered provider mappings with properties such as:
+  - `wif_selector_supported`
+  - `wif_selector_support_status`
+  - `wif_selector_support_reason`
+  - `wif_supporting_provider_names`
+
+Practical provider-classification note:
+
+- GitHub detection is based on the GitHub Actions OIDC issuer.
+- GitLab detection is based on GitLab OIDC issuer strings.
+- Terraform detection is based on Terraform Cloud issuer strings.
+- Azure detection is based on Microsoft Entra / Azure AD issuer strings.
+- Other OIDC providers fall back to `oidc`.
+- Providers that do not match the current heuristics fall back to `unknown`.
 
 ## Dangerous Rule Edges
 
@@ -117,6 +217,7 @@ These edge kinds come from `gcpwn/mappings/og_privilege_escalation_paths.json`.
 - `CAN_MODIFY_SA_IAM`
 - `CAN_MODIFY_COMPUTE_INSTANCE_IAM`
 - `CAN_MODIFY_ClOUD_RUN_FUNCTION_IAM`
+- `CAN_MODIFY_SECRET_MANAGER_SECRET_IAM`
 - `CAN_IMPERSONATE_SA`
 - `CAN_CREATE_SA_ACCESS_TOKEN`
 - `CAN_CREATE_SA_KEY`
@@ -126,8 +227,14 @@ These edge kinds come from `gcpwn/mappings/og_privilege_escalation_paths.json`.
 
 - `RESET_COMPUTE_STARTUP_SA`
 - `START_COMPUTE_STARTUP_SA`
+- `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`
+- `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`
+- `CREATE_CLOUDSCHEDULER_JOB_AS_SA`
 - `CAN_RESET_COMPUTE_WITH_STARTUP_SCRIPT` (hop edge used inside combo path)
 - `CAN_START_COMPUTE_WITH_STARTUP_SCRIPT` (hop edge used inside combo path)
+- `CAN_CREATE_DEPLOY_INVOKE_CLOUDFUNCTION` (hop edge used inside combo path)
+- `CAN_UPDATE_DEPLOY_INVOKE_CLOUDFUNCTION` (hop edge used inside combo path)
+- `CAN_CREATE_CLOUDSCHEDULER_JOB` (hop edge used inside combo path)
 
 For rule definitions and customization workflow, see [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).
 

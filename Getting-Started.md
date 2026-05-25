@@ -206,7 +206,7 @@ data export csv
 6. Build OpenGraph JSON for BloodHound import:
 
 ```bash
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
 ```
 
 Import `Bloodhound_Output.json` into BloodHound CE to review privilege-escalation paths.

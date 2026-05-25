@@ -88,13 +88,13 @@ modules run enum_policy_bindings --ensure-tree
 2. Build OpenGraph JSON:
 
 ```bash
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
 ```
 
 Optional (first-time BloodHound node styling): push custom node attributes to your BloodHound instance. You can get the BLOODHOUND_BEARER_TOKEN by grabbing a bearer token from a logged in BloodHound session (can be found in browser network tab in any HTTP request within Bloodhound in Authorization Bearer header)
 
 ```bash
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json --push-custom-node-attributes-url http://127.0.0.1:8080/api/v2/custom-nodes --push-custom-node-attributes-token <BLOODHOUND_BEARER_TOKEN>
+modules run process_og_node_color_images --push-custom-node-attributes-url http://127.0.0.1:8080/api/v2/custom-nodes --push-custom-node-attributes-token <BLOODHOUND_BEARER_TOKEN>
 ```
 
 You can pull the bearer token from an authenticated request in your browser dev tools (Network tab) while logged into BloodHound.

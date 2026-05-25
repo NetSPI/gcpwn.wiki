@@ -14,7 +14,8 @@ This reference is generated from the current module mappings and parser flags in
   - [enum_all](#enum_all)
   - [enum_policy_bindings](#enum_policy_bindings)
   - [process_iam_bindings](#process_iam_bindings)
-  - [enum_gcp_cloud_hound_data](#enum_gcp_cloud_hound_data)
+  - [process_og_gcpwn_data](#process_og_gcpwn_data)
+  - [process_og_node_color_images](#process_og_node_color_images)
 - [Module Catalog](#module-catalog)
   - [Enumeration Modules](#enumeration-modules)
   - [Exploit Modules](#exploit-modules)
@@ -58,7 +59,7 @@ Always verify module-specific flags with `modules run <module_name> -h`.
 <a id="enum_all"></a>
 ### `enum_all`
 
-- **Category:** `Enumeration`
+- **Category:** `Processing`
 - **Service Group:** `Everything`
 - **What It Does:**
   - Runs GCPwn's cross-service enumeration workflow from a single module.
@@ -127,7 +128,7 @@ modules run enum_all --parent-allowlist-folder-file parent_folders.txt --parent-
 <a id="enum_policy_bindings"></a>
 ### `enum_policy_bindings`
 
-- **Category:** `Enumeration`
+- **Category:** `Processing`
 - **Service Group:** `Everything`
 - **What It Does:**
   - Collects IAM policy bindings across the discovered resource tree.
@@ -206,10 +207,10 @@ modules run process_iam_bindings --force-refresh-bindings --csv --output ./gcpwn
 modules run process_iam_bindings --txt --silent --output ./gcpwn_output/reports
 ```
 
-<a id="enum_gcp_cloud_hound_data"></a>
-### `enum_gcp_cloud_hound_data`
+<a id="process_og_gcpwn_data"></a>
+### `process_og_gcpwn_data`
 
-- **Category:** `Enumeration`
+- **Category:** `Processing`
 - **Service Group:** `OpenGraph`
 - **What It Does:**
   - Builds OpenGraph-oriented IAM/resource context from collected workspace data.
@@ -228,21 +229,74 @@ modules run process_iam_bindings --txt --silent --output ./gcpwn_output/reports
 | `--iam-bindings` | Run only the IAM bindings graph step. | `store_true`; step selector |
 | `--inferred-permissions` | Run only the inferred credential-permissions graph step. | `store_true`; step selector |
 | `--resource-expansion` | Run only the resource expansion graph step. | `store_true`; step selector |
-| `--push-custom-node-attributes-url` | BloodHound custom-node endpoint for node-attribute push. | default from `GCPWN_CUSTOM_NODES_URL` when set |
-| `--push-custom-node-attributes-token` | Bearer token used for custom-node push. | optional string token |
 | `-v`, `--debug` | Enable verbose graph-build logging. | `store_true` |
 
 **Example Module Commands**
 
 ```bash
 # TLDR: Full OpenGraph build and export
-modules run enum_gcp_cloud_hound_data --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --reset --out Bloodhound_Output.json
 
 # TLDR: Expand inherited IAM edges and include broader IAM edge set
-modules run enum_gcp_cloud_hound_data --expand-inherited --include-all --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --include-all --out Bloodhound_Output.json
 
 # TLDR: Run only targeted graph stages
-modules run enum_gcp_cloud_hound_data --iam-bindings --resource-expansion --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --iam-bindings --resource-expansion --out Bloodhound_Output.json
+```
+
+<a id="process_og_node_color_images"></a>
+### `process_og_node_color_images`
+
+- **Category:** `Processing`
+- **Service Group:** `OpenGraph`
+- **What It Does:**
+  - Pushes OpenGraph/BloodHound custom node-type metadata to a BloodHound custom-node endpoint.
+  - Useful as a standalone styling step after graph generation.
+
+**Supported Flags**
+
+| Flag(s) | Description | Details |
+| --- | --- | --- |
+| `--push-custom-node-attributes-url` | BloodHound custom-node endpoint URL for node-attribute push. | default `http://127.0.0.1:8080/api/v2/custom-nodes` |
+| `--push-custom-node-attributes-token` | Bearer token used for custom-node push. | optional string token |
+| `--custom-node-auth-mode` | Auth mode for style sync (`bearer` or `signature`). | default `bearer` |
+| `--push-custom-node-attributes-token-id` | API token ID for signature auth mode. | optional string token ID |
+| `--push-custom-node-attributes-token-key` | API token key/secret for signature auth mode. | optional string token key |
+| `--prompt-custom-node-token` | Prompt for bearer token if none is supplied. | `store_true`; interactive |
+| `--prompt-custom-node-signature-creds` | Prompt for API token ID/key if none is supplied (signature mode). | `store_true`; interactive |
+
+**Example Module Commands**
+
+```bash
+# TLDR: Push custom node metadata directly
+modules run process_og_node_color_images \
+  --push-custom-node-attributes-url http://127.0.0.1:8080/api/v2/custom-nodes \
+  --push-custom-node-attributes-token <BLOODHOUND_BEARER_TOKEN>
+
+# TLDR: Signature auth direct flags
+modules run process_og_node_color_images \
+  --custom-node-auth-mode signature \
+  --push-custom-node-attributes-token-id <TOKEN_ID> \
+  --push-custom-node-attributes-token-key <TOKEN_KEY>
+```
+
+Interactive walkthrough example output:
+
+```text
+(None:None)> modules run process_og_node_color_images
+[*] No arguments supplied. Launching BloodHound custom-node sync setup.
+[*] BloodHound custom-node URL (press Enter to use default: http://127.0.0.1:8080/api/v2/custom-nodes):
+> Custom-node sync: choose auth mode
+>> [1] Bearer JWT
+>> [2] API key signature
+> [3] Exit
+> Choose an option: 2
+> Choose a saved BloodHound API token or enter a new one:
+>> [1] Saved Token ID: <TOKEN_ID> (http://127.0.0.1:8080/api/v2/custom-nodes)
+>> [2] Enter a new API token ID/key
+> [3] Exit
+> Choose an option: 1
+[*] custom-nodes sync complete: unchanged=46, updated=0, created=0
 ```
 
 ## Module Catalog
@@ -394,11 +448,11 @@ modules run enum_gcp_cloud_hound_data --iam-bindings --resource-expansion --out 
 - **What It Does:** Enumerate Firestore databases via the Firestore Admin API.
 - **Key Flags:** `--database-ids/--database-ids-file` (target databases), `--download-limit` (cap retrieved content). Run `modules run enum_firestore -h` for full options.
 
-#### `enum_gcp_cloud_hound_data`
+#### `process_og_gcpwn_data`
 
 - **Service Group:** `OpenGraph`
 - **What It Does:** Turnkey: collect IAM/resource context and emit OpenGraph JSON (GCP).
-- **Custom Flags:** See the `enum_gcp_cloud_hound_data` Supported Flags section in **High-Value Orchestrator Modules** above.
+- **Custom Flags:** See the `process_og_gcpwn_data` Supported Flags section in **High-Value Orchestrator Modules** above.
 
 #### `enum_gke`
 
@@ -570,5 +624,5 @@ modules run enum_gcp_cloud_hound_data --iam-bindings --resource-expansion --out 
 modules run enum_all --iam
 modules run enum_policy_bindings --ensure-tree
 modules run process_iam_bindings
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
 ```

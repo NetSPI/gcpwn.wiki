@@ -151,7 +151,7 @@ data sql --db service "SELECT * FROM member_permissions_summary LIMIT 20"
 ### Build OpenGraph output
 
 ```bash
-modules run enum_gcp_cloud_hound_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
 ```
 
 ### Export reporting artifacts
