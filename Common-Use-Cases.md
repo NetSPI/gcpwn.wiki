@@ -25,10 +25,10 @@ projects add <PROJECT_ID>
 projects set <PROJECT_ID>
 ```
 
-3. Run broad enumeration with IAM checks and try to download what you can EXCLUDING buckets (unless you want to cycle through ALL bucket blobs):
+3. Run broad enumeration with IAM checks and download only lightweight metadata (configs, IAM policies, small descriptors) — not bulk content like bucket blobs or artifacts:
 
 ```bash
-modules run enum_gcp --iam --download --dont-download buckets
+modules run enum_gcp --iam --download metadata
 ```
 
 4. Review what was collected:
