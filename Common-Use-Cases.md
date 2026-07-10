@@ -8,7 +8,6 @@ This page focuses on the two core workflows most operators use, plus OpenGraph w
 - [Use Case 2: Brute Force Permissions Path](#use-case-2-brute-force-permissions-path)
 - [Use Case 3: OpenGraph Pathing at the End](#use-case-3-opengraph-pathing-at-the-end)
 - [Use Case 4: OpenGraph from a Cloud Asset Inventory Export File](#use-case-4-opengraph-from-a-cloud-asset-inventory-export-file)
-- [Use Case 5: Cloud Logging Sink and Entry Recon](#use-case-5-cloud-logging-sink-and-entry-recon)
 
 ## Use Case 1: Enumerate Everything Path
 
@@ -32,8 +31,6 @@ projects set <PROJECT_ID>
 modules run enum_gcp --iam --download --dont-download buckets
 ```
 
-> `enum_gcp` is GCP-only. To also sweep **Google Workspace** in the same run, use `enum_all` instead — it runs the same GCP enumeration plus a once-only tenant-scoped Workspace phase at the end (needs Workspace admin creds or a service account with domain-wide delegation). See [CLI Module Reference](CLI-Module-Reference) for the `enum_all` vs `enum_gcp` distinction.
-
 4. Review what was collected:
 
 ```bash
@@ -51,6 +48,8 @@ modules run process_gcp_iam_bindings --txt
 ## Use Case 2: Brute Force Permissions Path
 
 Use this when module-level checks are not enough and you want to test a much larger permission set directly.
+
+> **Tip — what this is doing:** `testIamPermissions` is a GCP API that answers *"which of these permissions does my current credential have on this resource?"* — you hand it a list and it returns the subset you actually hold, **without** needing read access to the IAM policy (`getIamPolicy`). A normal `--iam` run only tests each module's small, relevant permission set. `--all-permissions` instead tests the **entire** permission catalog, which represents a lot of permissions for projects/folders/orgs, sent in **batches of 100** (the API's per-call cap) and rate-limited — which is why it is exhaustive but slow.
 
 1. Run baseline discovery first:
 
@@ -153,24 +152,3 @@ Notes:
   IAM_POLICY export (or assets that carry IAM policy) in the file.
 
 3. Import the resulting `opengraph_<folder_name>.json` into BloodHound CE.
-
-## Use Case 5: Cloud Logging Sink and Entry Recon
-
-Use this to map a project's logging export surface (where logs are shipped and
-which service account writes them) and, when needed, pull recent log entries.
-
-1. List sinks, buckets, log names, and metrics (lightweight, default behavior).
-   Sinks expose their export destination and writer service account:
-
-```bash
-modules run enum_logging
-```
-
-2. Download recent log ENTRIES. Entries are capped PER log via `--download-limit`
-   (default 1000) so projects with many logs stay bounded:
-
-```bash
-modules run enum_logging --download
-modules run enum_logging --download --download-limit 250
-modules run enum_logging --download --logs "cloudaudit.googleapis.com/activity" --output ./logs_out
-```
