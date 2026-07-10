@@ -5,23 +5,23 @@ This is the recommended path if your goal is permission mapping and escalation-p
 ## Step 1: Enumerate resources and policy bindings
 
 ```bash
-modules run enum_all --iam
+modules run enum_gcp --iam
 modules run enum_gcp_policy_bindings --ensure-tree
 ```
 
 If you need to constrain deep Resource Manager checks to specific IDs while retaining broad discovery:
 
 ```bash
-modules run enum_all --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
+modules run enum_gcp --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 ```
 
 With allowlists present:
-- `enum_all` still performs broad Resource Manager discovery.
+- `enum_gcp` still performs broad Resource Manager discovery.
 - If no allowlist flags are supplied, all discovered resources/projects are treated as in scope.
 - non-Resource-Manager service modules only run for projects that resolve into the effective allowlist scope.
 - If only one direct allowlist type is provided, other direct resource types are out of scope unless explicitly allowlisted.
 - Parent allowlist flags constrain by descendant hierarchy depth and intersect with direct allowlists when both are present.
-- Exception: `enum_gcp_policy_bindings` still runs once on the final `enum_all` loop.
+- Exception: `enum_gcp_policy_bindings` still runs once on the final `enum_gcp` loop.
 - `enum_gcp_policy_bindings` reads cached workspace resources; if you previously enumerated resources outside the allowlist, those can still be included unless you reset/clean cache first.
 
 `enum_gcp_policy_bindings` supports service scoping:
@@ -65,7 +65,7 @@ modules run enum_asset_inventory --scope organizations/123456789012
 ```
 
 `--scope` accepts `projects/<id>`, `folders/<id>`, or `organizations/<id>` (defaults to the
-current project). Inside `enum_all` this is opt-in — add `--asset-inventory` to run it in
+current project). Inside `enum_gcp` this is opt-in — add `--asset-inventory` to run it in
 addition to everything else.
 
 ## Step 2: Process IAM bindings into principal-centric summaries

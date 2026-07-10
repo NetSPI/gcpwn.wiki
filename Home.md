@@ -70,7 +70,7 @@ GKE, Cloud SQL, and more), recent additions include:
 ## Recommended Baseline Run
 
 ```bash
-modules run enum_all --iam
+modules run enum_gcp --iam
 modules run enum_gcp_policy_bindings --ensure-tree
 modules run process_gcp_iam_bindings
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output

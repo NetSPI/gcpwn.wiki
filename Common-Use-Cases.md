@@ -29,8 +29,10 @@ projects set <PROJECT_ID>
 3. Run broad enumeration with IAM checks and try to download what you can EXCLUDING buckets (unless you want to cycle through ALL bucket blobs):
 
 ```bash
-modules run enum_all --iam --download --dont-download buckets
+modules run enum_gcp --iam --download --dont-download buckets
 ```
+
+> `enum_gcp` is GCP-only. To also sweep **Google Workspace** in the same run, use `enum_all` instead — it runs the same GCP enumeration plus a once-only tenant-scoped Workspace phase at the end (needs Workspace admin creds or a service account with domain-wide delegation). See [CLI Module Reference](CLI-Module-Reference) for the `enum_all` vs `enum_gcp` distinction.
 
 4. Review what was collected:
 
@@ -53,7 +55,7 @@ Use this when module-level checks are not enough and you want to test a much lar
 1. Run baseline discovery first:
 
 ```bash
-modules run enum_all --iam
+modules run enum_gcp --iam
 ```
 
 2. Run deep Resource Manager permission checks (~12000 permissions). Depending on number of projects it has to cycle through each project could take 20-30 minutes:
@@ -81,7 +83,7 @@ modules run process_gcp_iam_bindings --csv --txt
 
 After either of the two workflows above, generate OpenGraph output for BloodHound CE path analysis.
 
-1. Ensure IAM bindings are present (Note this already would have been called as part of `enum_all`):
+1. Ensure IAM bindings are present (Note this already would have been called as part of `enum_gcp`):
 
 ```bash
 modules run enum_gcp_policy_bindings --ensure-tree
