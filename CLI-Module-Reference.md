@@ -12,6 +12,8 @@ This reference is generated from the current module mappings and parser flags in
 - [Runner Flags (modules run)](#runner-flags-modules-run)
 - [High-Value Orchestrator Modules](#high-value-orchestrator-modules)
   - [enum_all](#enum_all)
+  - [enum_gcp](#enum_gcp)
+  - [enum_google_workspace](#enum_google_workspace)
   - [enum_gcp_policy_bindings](#enum_gcp_policy_bindings)
   - [process_gcp_iam_bindings](#process_gcp_iam_bindings)
   - [process_og_gcpwn_data](#process_og_gcpwn_data)
@@ -148,6 +150,49 @@ modules run enum_all --iam --asset-inventory
 modules run enum_gcp --iam
 
 # TLDR: Google Workspace tenant-scoped enumeration only
+modules run enum_google_workspace --impersonate admin@your-domain.com
+```
+
+<a id="enum_gcp"></a>
+### `enum_gcp`
+
+GCP-only sibling of [`enum_all`](#enum_all): identical service coverage, allowlist
+scoping, download routing, and `--parallel-services` / `--resume` / `--list-tokens`
+behavior, but **without** the trailing once-only Google Workspace phase. Reach for
+`enum_gcp` when your credentials are GCP-only (most service-account keys) so you
+don't spend a phase probing Workspace APIs you can't reach. Every `enum_all` flag
+above applies here unchanged.
+
+**Example Module Commands**
+
+```bash
+# TLDR: Full GCP baseline with IAM checks (no Workspace phase)
+modules run enum_gcp --iam
+
+# TLDR: Fan services out across projects with 5 workers (resumable by token)
+modules run enum_gcp --iam --parallel-services 5
+
+# TLDR: List saved run tokens (interrupted runs) so you can pick one to resume
+modules run enum_gcp --list-tokens
+
+# TLDR: Resume a specific interrupted run by its token
+modules run enum_gcp --parallel-services 5 --resume 20260101120000
+```
+
+<a id="enum_google_workspace"></a>
+### `enum_google_workspace`
+
+Runs only the Google **Workspace** enumerators (Cloud Identity + Admin SDK
+Directory), once, tenant-scoped — the same phase `enum_all` appends at the end,
+exposed as a standalone module. Requires Workspace admin credentials or a service
+account with domain-wide delegation (`--impersonate <admin@domain>`); ordinary GCP
+service-account keys have no Workspace access and this will no-op for them. It is
+tenant-scoped (not per-project), so run it once per workspace.
+
+**Example Module Commands**
+
+```bash
+# TLDR: Enumerate the Workspace tenant via domain-wide delegation
 modules run enum_google_workspace --impersonate admin@your-domain.com
 ```
 
