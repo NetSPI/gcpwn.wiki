@@ -8,8 +8,10 @@
 
 - [Authentication Reference](Authentication-Reference)
 - [Workspace Instructions](Workspace-Instructions)
+- [Google Workspace Enumeration](Google-Workspace-Enumeration)
 - [CLI Module Reference](CLI-Module-Reference)
 - [Downloads to Disk](Downloads-to-Disk)
+- [Logging & Verbosity](Logging-and-Verbosity)
 - [Data View/Export](Data-View-Export)
 - [IAM Enumeration and Analysis Workflow](IAM-Enumeration-and-Analysis-Workflow)
 - [Troubleshooting and FAQ](Troubleshooting-and-FAQ)

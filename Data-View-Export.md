@@ -9,6 +9,35 @@ data sql --db service "SELECT * FROM iam_allow_policies LIMIT 25"
 data sql --db metadata "SELECT * FROM workspaces"
 ```
 
+### Tables added by newer service modules
+
+The newer GCP service modules populate their own workspace-scoped tables. A few you can
+query directly:
+
+```bash
+data sql --db service "SELECT * FROM logging_sinks LIMIT 25"        # enum_logging
+data sql --db service "SELECT * FROM logging_buckets LIMIT 25"
+data sql --db service "SELECT * FROM logging_logs LIMIT 25"
+data sql --db service "SELECT * FROM logging_metrics LIMIT 25"
+data sql --db service "SELECT * FROM billing_accounts LIMIT 25"     # enum_billing
+data sql --db service "SELECT * FROM project_billing_info LIMIT 25"
+data sql --db service "SELECT * FROM cloudshell_environments LIMIT 25"  # enum_cloudshell
+data sql --db service "SELECT * FROM cloudscheduler_jobs LIMIT 25"  # enum_cloudscheduler
+data sql --db service "SELECT * FROM spanner_instances LIMIT 25"    # enum_spanner
+data sql --db service "SELECT * FROM spanner_databases LIMIT 25"
+data sql --db service "SELECT scope_type, scope_name, policy_id, denied_principals, denied_permissions FROM iam_deny_policies"  # enum_gcp_policy_bindings (IAM deny policies)
+```
+
+Other new modules (`enum_cloudworkflows`, `enum_alloydb`, `enum_eventarc`,
+`enum_workstations`, `enum_orgpolicy`, and the `--clusters`
+component of `enum_memorystore`) follow the same per-service table convention.
+
+`enum_asset_inventory` is different: instead of its own table, a single Cloud Asset
+Inventory scan **upserts into the shared tables** other modules already use
+(`iam_allow_policies`, `abstract_tree_hierarchy`, `iam_service_accounts`/`keys`/`roles`,
+`cloudcompute_instances`, WIF pools/providers). It is opt-in inside `enum_all`
+(`enum_all --asset-inventory`).
+
 ## Export Data
 
 Supported formats:
@@ -63,7 +92,7 @@ Typical files:
 
 ```bash
 modules run enum_all --iam
-modules run enum_policy_bindings --ensure-tree
+modules run enum_gcp_policy_bindings --ensure-tree
 data export excel
 data sql --db service "SELECT * FROM member_permissions_summary LIMIT 20"
 ```

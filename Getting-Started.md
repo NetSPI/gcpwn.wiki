@@ -53,7 +53,7 @@ python -m gcpwn
 Database location for this option:
 
 - `./databases/` (inside the cloned `gcpwn` folder)
-- Example: `./databases/workspaces.db`
+- Example: `./databases/gcpwn.db`
 
 ### Option 2: PyPI install
 
@@ -83,11 +83,11 @@ python -m gcpwn
 
 Database location for this option:
 
-- Inside the installed `gcpwn` package directory (`<site-packages>/databases/`)
+- Under your home directory at `~/.gcpwn/databases/` (site-packages is read-only, so GCPwn writes its data there)
 - Quick path check:
 
 ```bash
-python -c "from gcpwn.core.db import DataController as D; print(D.workspace_database)"
+python -c "from gcpwn.core.db import DataController as D; print(D.database_path)"
 ```
 
 ### Option 3: Release Download
@@ -108,7 +108,7 @@ chmod +x ./gcpwn
 Database location for this option:
 
 - Runtime path used by the binary (commonly in the directory where you execute it) under `databases/`
-- Example: `./databases/workspaces.db`
+- Example: `./databases/gcpwn.db`
 
 ### Option 4: Docker
 
@@ -166,9 +166,37 @@ modules run enum_all --iam --download
 # Deeper pass (large Resource Manager permission sets)
 modules run enum_all --iam --all-permissions --download
 
+# Include the opt-in Cloud Asset Inventory pull (additive: bare enum_all skips it)
+modules run enum_all --iam --asset-inventory
+
 # Scoped Resource Manager deep-dive while still discovering broadly
 modules run enum_all --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 ```
+
+`enum_all` covers 43 GCP services. Per-service gate flags exist for the newer
+additions too, e.g. `--cloud-scheduler`, `--cloud-workflows`, `--spanner`,
+`--alloydb`, `--eventarc`, `--workstations`, `--cloud-billing`, `--cloud-shell`,
+`--cloud-logging`, `--orgpolicy`, and the opt-in
+`--asset-inventory`. `enum_all` also runs a once-only Google Workspace phase;
+`enum_gcp` is identical but skips Workspace, and `enum_google_workspace` runs
+only the Workspace enumerators.
+
+Google Workspace note:
+- **GCP credentials do not grant Workspace access.** The Workspace enumerators call the
+  Cloud Identity / Admin SDK Directory APIs, which need a principal Workspace recognizes as
+  an admin — either an **admin user** credential (works directly) or a **service account with
+  domain-wide delegation** that impersonates an admin via `--impersonate <admin@domain>`.
+- Directory scoping uses a `directoryCustomerId` (`C...`), resolved from `--customer-id`,
+  the `workspace_customer_id` config, or derived + auto-persisted from the GCP org
+  (`--org-id`). Full details in
+  [Authentication Reference → Google Workspace (Domain-Wide Delegation)](Authentication-Reference#google-workspace-domain-wide-delegation).
+
+Cloud Asset Inventory note:
+- `--asset-inventory` is opt-in. A bare `enum_all` SKIPS it; `enum_all --asset-inventory`
+  runs everything PLUS it. It list_assets (RESOURCE + IAM_POLICY) at project/folder/org
+  scope and UPSERTS into the shared workspace tables (IAM policies, the resource tree,
+  service accounts/keys/roles, compute instances, Workload Identity) as a
+  force-multiplier and fallback.
 
 Allowlist note:
 - If no allowlist flags are supplied, `enum_all` treats all discovered resources/projects as in scope.
@@ -178,8 +206,8 @@ Allowlist note:
 - With both direct and parent allowlists, effective scope is their intersection. With parent-only allowlists, scope is all descendants under those parents.
 - If only one direct allowlist type is provided, other direct resource types are treated as out of scope unless also allowlisted.
 - With allowlists present, `enum_all` still runs baseline Resource Manager discovery, but non-Resource-Manager modules run only for projects inside the effective allowlist scope.
-- Exception: `enum_policy_bindings` still runs once at the end of `enum_all`.
-- `enum_policy_bindings` uses cached workspace resources, so resources enumerated in earlier runs (including outside the current allowlist) may still be included.
+- Exception: `enum_gcp_policy_bindings` still runs once at the end of `enum_all`.
+- `enum_gcp_policy_bindings` uses cached workspace resources, so resources enumerated in earlier runs (including outside the current allowlist) may still be included.
 
 5. Analyze and export what was collected:
 
@@ -206,10 +234,32 @@ data export csv
 6. Build OpenGraph JSON for BloodHound import:
 
 ```bash
-modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-Import `Bloodhound_Output.json` into BloodHound CE to review privilege-escalation paths.
+`-o/--out` is an OUTPUT DIRECTORY; files are written into it as
+`opengraph_<folder_name>.json`. Import that JSON into BloodHound CE to review
+privilege-escalation paths.
+
+Alternatively, build the graph directly from a Cloud Asset Inventory export FILE
+with no prior enumeration and no SQLite needed:
+
+```bash
+# 1. Export assets with gcloud (RESOURCE + IAM_POLICY) to a GCS object, then download it
+gcloud asset export \
+  --project <PROJECT_ID> \
+  --content-type resource \
+  --output-path "gs://<BUCKET>/assets.json"
+# (repeat with --content-type iam-policy, or use --content-type=resource and a second
+#  iam-policy export; gather the NDJSON export file(s) locally)
+
+# 2. Build the graph straight from the export file
+modules run process_og_gcpwn_data --cai-file ./assets.json --expand-inherited --out Bloodhound_Output
+```
+
+`--cai-file` accepts NDJSON from `gcloud asset export` or a JSON array of assets.
+The generated graph is exported but NOT persisted to the workspace's OpenGraph
+tables, and it cannot be combined with `--use-existing-opengraph-db`.
 
 BloodHound CE installation/quickstart:
 https://bloodhound.specterops.io/get-started/quickstart/community-edition-quickstart

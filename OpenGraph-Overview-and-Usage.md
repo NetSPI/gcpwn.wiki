@@ -12,7 +12,9 @@ TLDR module split:
 ## Table of Contents
 
 - [Graphing Strategy](#graphing-strategy)
+- [Importing Data (Data Sources)](#importing-data-data-sources)
 - [Main Command](#main-command)
+- [Build From a Cloud Asset Inventory Export File](#build-from-a-cloud-asset-inventory-export-file)
 - [OpenGraph Node Customize TLDR](#opengraph-node-customize-tldr)
 - [Core Flags](#core-flags)
 - [Step-Selective Flags](#step-selective-flags)
@@ -39,6 +41,25 @@ Correct method (binding-scoped reach):
 User A --> compute_admin@project:A --> Compute Resources in Project A
 User B --> storage_admin@project:A --> Storage Resources in Project A
 ```
+
+### Google Workspace principals and super-admin edges
+
+If Google Workspace data has been enumerated (the `workspace_*` tables populated by the Workspace enum modules — Cloud Identity users/groups, Directory admin roles/role assignments, etc.), the users/groups stage seeds high-confidence identity nodes before any IAM-derived principals are added:
+
+- `workspace_users` rows become `GoogleUser` nodes.
+- `workspace_groups` rows become `GoogleGroup` nodes.
+- `group_memberships` rows become `member -[GOOGLE_MEMBER_OF]-> group` edges.
+
+Seeding Workspace principals first means IAM-derived principals merge into these richer user/group nodes instead of staying generic `GCPPrincipal` objects.
+
+A Workspace **super-admin** can impersonate, and reset the password of, any user in the tenant. When super-admin role data is present (`workspace_admin_roles` flagged super-admin + `workspace_role_assignments`), the stage emits, from each super-admin to every other Workspace user:
+
+```text
+super-admin user -> CAN_IMPERSONATE   -> every other workspace user
+super-admin user -> CAN_RESET_PASSWORD -> every other workspace user
+```
+
+These two edges are **add-only**: with no super-admin role data enumerated they are a no-op, so graphs built before Workspace admin-role enumeration are byte-for-byte unchanged. They matter as an attack path because a super-admin can take over any Workspace user, and that user may in turn hold GCP IAM (`super-admin -> user -> GCP resource`). See the [OpenGraph - Node/Edge Tables](OpenGraph-Node-Edge-Tables) for the full identity/membership edge list.
 
 Service-account principal sets are also expanded in resource expansion mode:
 
@@ -130,6 +151,40 @@ Alice --> roles/owner@project:A --> ROLE_OWNER --> Target Resources
 
 Rather than emitting a long list of separate `CAN_*` edges for that same owner binding, default mode collapses those into `ROLE_OWNER` and preserves matched edge detail in edge properties.
 
+## Importing Data (Data Sources)
+
+OpenGraph turns tabular facts about your target (the resource hierarchy, IAM bindings,
+service accounts, etc.) into a BloodHound graph. Those facts come from one of two sources —
+the resulting graph is identical either way, because both populate the **same tables**
+(`iam_allow_policies`, `abstract_tree_hierarchy`, `iam_service_accounts`, service-account keys,
+`cloudcompute_instances`, and Workload Identity pools/providers).
+
+**Source 1 — GCPwn's enumerated tables (default).** Run enumeration first; then
+`process_og_gcpwn_data` reads the workspace's SQLite tables with no extra flag (and persists
+the graph back to the workspace `opengraph_*` tables). For the full graph run `enum_all`; for
+just the IAM attack graph you only need the identity + binding data:
+
+```bash
+modules run enum_all                                     # everything, or:
+modules run enum_all --cloud-iam --resource-manager      # SAs, roles, hierarchy
+modules run enum_gcp_policy_bindings                          # IAM bindings across services
+modules run process_og_gcpwn_data --expand-inherited --out Bloodhound_Output
+```
+
+**Source 2 — a Cloud Asset Inventory (CAI) export.** CAI returns resources + IAM policies for
+a whole org/folder/project in one pull, often with lighter permissions than per-service
+enumeration. Get a CAI export three ways, then graph it:
+
+| How you get CAI | Command(s) | Notes |
+| --- | --- | --- |
+| **In GCPwn** (into the native tables) | `modules run enum_asset_inventory --scope organizations/ORG_ID` (or `folders/ID` / `projects/ID`), then graph exactly as Source 1 — or in one pass `modules run enum_all --asset-inventory` (opt-in) | Populates the same tables; graph persists to the workspace |
+| **gcloud SDK** (to a file) | `gcloud asset export --organization ORG_ID --content-type resource --output-path gs://BUCKET/assets.json` (repeat with `--content-type iam-policy`), download the NDJSON, then `process_og_gcpwn_data --cai-file assets.json` | Builds straight from the file — no enum, no DB. See [Build From a CAI Export File](#build-from-a-cloud-asset-inventory-export-file) |
+| **Cloud Console UI** | Console → **Asset Inventory** → **Export** → select **Resource** (and **IAM Policy**) content types → export to a GCS bucket (or BigQuery), download the NDJSON, then `--cai-file` it | Same as the SDK path |
+
+> The in-GCPwn `enum_asset_inventory` path is opt-in inside `enum_all` (`--asset-inventory`) and
+> writes to the shared tables, so afterwards OpenGraph behaves exactly like Source 1. The
+> `--cai-file` path is standalone (export-only, no workspace DB) — see the detailed section below.
+
 ## Main Command
 
 ```bash
@@ -153,6 +208,47 @@ Example output:
 [*] OpenGraph generation complete. Nodes: 185 | Edges: 328
 [*] Saved graph JSON to Bloodhound_Output.json
 ```
+
+## Build From a Cloud Asset Inventory Export File
+
+`process_og_gcpwn_data --cai-file <export>` builds the BloodHound OpenGraph graph **directly from a Cloud Asset Inventory (CAI) export file** instead of the cached SQLite tables. This means you can graph an environment with **no prior enumeration and no GCPwn workspace data** — you only need a CAI export to read from.
+
+The export file can be:
+
+- NDJSON (one asset per line), as produced by `gcloud asset export` / `exportAssets`, or
+- a JSON array of assets.
+
+Internally a `CaiFileSource` maps CAI asset types into the same tables the OpenGraph pipeline normally reads, and the unchanged pipeline runs over them. Both `RESOURCE` and `IAM_POLICY` content types are useful here (resource topology + IAM bindings).
+
+Important behavior:
+
+- The generated graph is **exported to JSON but is NOT persisted** to the current workspace's `opengraph_nodes` / `opengraph_edges` tables. It is export-only.
+- `--cai-file` cannot be combined with `--use-existing-opengraph-db`.
+- Pair it with `-o`/`--out` to choose the output directory for the exported JSON (and any split outputs).
+
+```bash
+# Produce a CAI export with gcloud (RESOURCE + IAM_POLICY), then graph it:
+gcloud asset export \
+  --project my-project \
+  --content-type resource \
+  --output-path "gs://my-bucket/cai_resource.json"
+
+# (download the export locally, then build the graph from it)
+modules run process_og_gcpwn_data --cai-file cai_resource.json --out cai_graph_output
+```
+
+Example output:
+
+```text
+[*] Building OpenGraph from CAI export cai_resource.json (1240 assets -> abstract_tree_hierarchy=12, cloudcompute_instances=37, iam_allow_policies=88, ...).
+[*] Step 1 [1]: users_groups (Users/Groups graph)
+...
+[*] CAI-file mode: skipping persist to workspace opengraph tables (export only).
+[*] OpenGraph generation complete. Nodes: 185 | Edges: 328
+[*] Saved graph JSON to cai_graph_output/opengraph_cai_graph_output.json
+```
+
+The same stage-selective and IAM-behavior flags (`--expand-inherited`, `--include-all`, `--cond-eval`, the step-selective flags below) apply in CAI-file mode.
 
 ## OpenGraph Node Customize TLDR
 
@@ -196,8 +292,10 @@ Interactive walkthrough:
 
 | Flag | Purpose |
 | --- | --- |
-| `--out <path>` | Write exported OpenGraph JSON to a specific path |
+| `-o` / `--out <dir>` | Output **directory** for exported OpenGraph JSON (files written as `opengraph_<folder_name>.json` plus any split outputs) |
+| `--cai-file <export>` | Build the graph directly from a Cloud Asset Inventory export file (NDJSON or JSON array) instead of SQLite; no prior enum/DB needed, export-only (not persisted). See [Build From a Cloud Asset Inventory Export File](#build-from-a-cloud-asset-inventory-export-file) |
 | `--reset` | Clear existing OpenGraph rows before rebuild |
+| `--use-existing-opengraph-db` | Skip the rebuild and re-export from already-persisted `opengraph_nodes`/`opengraph_edges` |
 | `--include-all` | Keep broader IAM-derived edges (more complete, noisier output) |
 | `--expand-inherited` | Expand inherited IAM scope fan-out across org/folder/project/resource hierarchy |
 | `--cond-eval` | Conditional evaluation mode (currently pass-through behavior) |
