@@ -235,16 +235,19 @@ new `--flag`:
      (`--asset-inventory`) is the example: bare `enum_all` skips it,
      `enum_all --asset-inventory` runs everything **plus** it (additive).
 2. **`_PARALLEL_SERVICES`** — add `("cloud_scheduler", "--cloud-scheduler")`
-   (the gate-flag attr → its CLI flag) so the parallel orchestrator can dispatch
-   it.
-3. **`run_module`'s sequential parser** — add
-   `parser.add_argument("--cloud-scheduler", action="store_true", help="Execute Cloud Scheduler enumeration")`.
-4. **The `every_flag_missing` list** — add `args.cloud_scheduler` so a bare
-   `enum_all` (no per-service flags) still runs it. **Do not** add an `opt_in`
-   service here (that's what keeps Asset Inventory out of the default run).
+   (the gate-key attr → its canonical flag name). This is now the **single source of
+   truth**: the sequential parser's `set_defaults`, `_ALL_GATE_KEYS`, the derived
+   `every_flag_missing`, the `--modules` token map, and the parallel orchestrator all
+   read from it. You do **not** add a `parser.add_argument` or edit a hand-maintained
+   `every_flag_missing` list anymore — a service added here runs under a bare
+   `enum_all` and is selectable as `--modules cloud-scheduler` automatically.
+   (Set `opt_in=True` on its `ServiceSpec` to keep it OUT of the bare-run sweep, like
+   Cloud Asset Inventory.)
+3. **(Optional) `_MODULE_TOKEN_ALIASES`** — add a friendly short token
+   (e.g. `"scheduler": "cloud_scheduler"`) if the full `cloud-scheduler` name is clunky.
 
 Also keep the human-label map (e.g. `"enum_cloudscheduler": "Cloud Scheduler"`)
-in sync so progress output is readable.
+in sync so progress output and `--list-modules` are readable.
 
 ## Conventions
 

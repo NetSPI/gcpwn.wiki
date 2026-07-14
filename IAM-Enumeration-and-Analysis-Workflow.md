@@ -12,7 +12,7 @@ modules run enum_gcp_policy_bindings --ensure-tree
 If you need to constrain deep Resource Manager checks to specific IDs while retaining broad discovery:
 
 ```bash
-modules run enum_gcp --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
+modules run enum_gcp --modules resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 ```
 
 With allowlists present:

@@ -82,8 +82,15 @@ Always verify module-specific flags with `modules run <module_name> -h`.
 
 | Flag(s) | Description | Details |
 | --- | --- | --- |
+| `--modules` | **Pick which services to run** (comma/space separated tokens). Omit to run EVERY service. Accepts short names (`storage`, `iam`, `bq`, `gke`, `secrets`, `compute`, …) or full names (`cloud-storage`). Replaces the old per-service flags. | e.g. `--modules storage,iam gke` |
+| `--list-modules` | Print every `--modules` service token (with aliases) and exit. | `store_true` |
+| `--skip-resource-manager`, `--no-enum-resources` | Skip Resource Manager discovery: do NOT (re-)enumerate projects/folders/orgs; reuse the already-cached hierarchy. Use when it is unchanged since a prior (slow) run. | `store_true` |
+| `--parallel-services` | Enumerate services concurrently across projects with N workers (default `1` = sequential). Prints a resume token at start. | int, default `1` |
+| `--resume` | Resume a prior `--parallel-services` run by its token: re-runs ONLY the units left incomplete. | token string |
+| `--list-tokens` | List saved resume tokens (interrupted/failed parallel runs) and exit. | `store_true` |
+| `--stop-on-denied` | **Speed knob:** on the FIRST 403 permission-denied in a service's region/zone fan-out, skip that service's remaining regions (treat like a disabled API) instead of probing every region. OFF by default (a denial in one region doesn't prove denial in another). | `store_true` |
 | `--download-output` | Output directory for downloaded artifacts. | string path |
-| `--threads` | Worker threads for region/zone fan-out. | int, default `3` |
+| `--threads` | Worker threads for region/zone fan-out. | int, default `4` |
 | `--regions-list` | Regions in comma-separated format. | e.g. `us-central1,us-east1` |
 | `--zones-list` | Zones in comma-separated format. | e.g. `us-central1-a,us-east1-b` |
 | `--project-allowlist` | Resource Manager project ID scoped-dive filter (inline). | accepts space/comma-separated project IDs |
@@ -104,12 +111,13 @@ Always verify module-specific flags with `modules run <module_name> -h`.
 | `--iam` | Execute `testIamPermissions` wherever applicable. | `store_true` |
 | `--get` | Fetch deeper per-resource metadata where supported. | `store_true` |
 | `--debug` | Enable debug logging. | `store_true` |
-| `--asset-inventory` | **Opt-in** Cloud Asset Inventory scan. Additive: a bare `enum_all` SKIPS it, `enum_all --asset-inventory` runs everything PLUS it. | `store_true` |
-| Service selector flags | Restrict run to selected services instead of full sweep. | `--api-keys, --app-engine, --artifact-registry, --cloud-batch, --cloud-bigquery, --cloud-bigtable, --cloud-build, --cloud-composer, --cloud-compute, --cloud-compute-lb, --cloud-compute-network, --cloud-compute-resources, --cloud-dns, --cloud-firestore, --cloud-functions, --cloud-iam, --cloud-kms, --cloud-pubsub, --cloud-redis, --cloud-run, --cloud-secretsmanager, --cloud-sql, --cloud-storage, --cloud-tasks, --gke, --resource-manager, --service-directory, --storage-transfer, --workspace-cloud-identity, --cloud-scheduler, --cloud-workflows, --spanner, --alloydb, --orgpolicy, --eventarc, --workstations, --cloud-billing, --cloud-shell, --cloud-logging, --dataproc, --dataflow, --notebooks, --cloud-deploy, --bigquery-datatransfer, --service-usage` |
+| `--asset-inventory` | **Opt-in** Cloud Asset Inventory scan (also selectable as `--modules asset-inventory` / alias `cai`). Additive: a bare `enum_all` SKIPS it; adding it runs everything PLUS it. | `store_true` |
+
+> **Service selection moved to `--modules`.** There are no longer per-service `--cloud-storage` / `--gke` / … flags — an old flag now errors with *"unrecognized arguments"*. Select services with `--modules <tokens>` (comma/space separated), or omit it to run everything. Run `modules run enum_all --list-modules` for the full token list (each service's canonical token plus friendly aliases like `storage`/`gcs`, `iam`, `bq`, `compute`/`gce`, `secrets`, `rm`).
 
 Scoped-dive behavior notes:
 
-- `enum_all` still performs broad Resource Manager discovery.
+- `enum_all` performs broad Resource Manager discovery by default. Pass `--no-enum-resources` (a.k.a. `--skip-resource-manager`) to skip it and reuse the already-cached hierarchy — handy when you've already enumerated projects/folders/orgs and nothing has changed.
 - If no allowlist flags are provided, all discovered resources/projects are in scope.
 - When any allowlist flag is provided (`--project-allowlist*`, `--folder-allowlist*`, `--org-allowlist*`), deeper Resource Manager actions (`--get`, `--iam`, recursive dive) are scoped to those IDs.
 - If you provide one direct allowlist type (for example project allowlist only), the other resource types are treated as out of scope unless explicitly allowlisted.
@@ -128,8 +136,20 @@ modules run enum_all --iam
 # TLDR: Full baseline + broad permission brute checks at org/folder/project scope
 modules run enum_all --iam --all-permissions
 
+# TLDR: List every --modules service token (with aliases), then exit
+modules run enum_all --list-modules
+
 # TLDR: Run only compute + storage families with constrained regions
-modules run enum_all --cloud-compute --cloud-storage --regions-list us-central1
+modules run enum_all --modules compute,storage --regions-list us-central1
+
+# TLDR: Run just IAM + Cloud Storage + GKE (short tokens; comma OR space separated)
+modules run enum_all --modules iam,storage gke
+
+# TLDR: Reuse the cached project/folder/org hierarchy (skip Resource Manager re-discovery)
+modules run enum_all --iam --no-enum-resources
+
+# TLDR: Speed up a broad run by short-circuiting a service's regions on the first 403 denial
+modules run enum_all --iam --stop-on-denied
 
 # TLDR: Enable download routing, but exclude large content buckets
 modules run enum_all --download --dont-download buckets
@@ -138,7 +158,7 @@ modules run enum_all --download --dont-download buckets
 modules run enum_all --download --download-timeout 90
 
 # TLDR: Keep broad Resource Manager discovery but scope deep dive to selected IDs
-modules run enum_all --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
+modules run enum_all --modules resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 
 # TLDR: Scope to descendants under parent folders/orgs
 modules run enum_all --parent-allowlist-folder-file parent_folders.txt --parent-allowlist-org 123456789012
@@ -217,6 +237,7 @@ Cache behavior note:
 | Flag(s) | Description | Details |
 | --- | --- | --- |
 | `--ensure-tree` | If hierarchy data is missing, run Resource Manager collection first. | `store_true` |
+| `--no-ensure-tree` | Never run Resource Manager here; use only the already-cached hierarchy. Set automatically by `enum_all --no-enum-resources`. | `store_true` |
 | `--resource-manager` | Enumerate org/folder/project IAM policies. | `store_true`; service filter |
 | `--storage` | Enumerate Cloud Storage bucket IAM policies. | `store_true`; service filter |
 | `--bigquery` | Enumerate BigQuery dataset IAM policies. | `store_true`; service filter |
@@ -415,10 +436,10 @@ Flags shared across most enumeration modules:
 
 - **Service Group:** `Everything`
 - **What It Does:** One-command cross-service enumeration: runs every GCP enumerator (optionally with IAM permission checks and broad permission brute-forcing), routes module download outputs, then runs a trailing tenant-scoped Google Workspace phase. See **High-Value Orchestrator Modules** above for the full flag reference.
-- **Key Flags:** Per-service flags (`--cloud-storage`, `--cloud-iam`, ...) or none to run all; `--resource-manager` scope; `--parallel-services N` (parallel, ledger-resumable); IAM/permission and download-routing flags. Run `modules run enum_all -h` for full options.
+- **Key Flags:** `--modules <tokens>` to pick services (or none to run all); `--no-enum-resources` to reuse the cached hierarchy; `--stop-on-denied` to short-circuit a service's regions on the first 403; `--parallel-services N` (parallel, ledger-resumable); IAM/permission and download-routing flags. Run `modules run enum_all -h` (or `--list-modules`) for full options.
 - **Example:**
   ```bash
-  modules run enum_all --cloud-storage --cloud-iam --parallel-services 4
+  modules run enum_all --modules storage,iam --parallel-services 4
   gcpwn --module enum_all --workspace WORKSPACE_NAME --cred CRED_NAME --all-projects --parallel-services 4
   # a plain re-run starts fresh; to resume after Ctrl+C/failure, pass --resume <token> (the token is printed at run start)
   ```

@@ -166,7 +166,7 @@ just the IAM attack graph you only need the identity + binding data:
 
 ```bash
 modules run enum_all                                     # everything, or:
-modules run enum_all --cloud-iam --resource-manager      # SAs, roles, hierarchy
+modules run enum_all --modules iam,resource-manager      # SAs, roles, hierarchy
 modules run enum_gcp_policy_bindings                          # IAM bindings across services
 modules run process_og_gcpwn_data --expand-inherited --out Bloodhound_Output
 ```

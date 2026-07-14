@@ -166,20 +166,25 @@ modules run enum_all --iam --download
 # Deeper pass (large Resource Manager permission sets)
 modules run enum_all --iam --all-permissions --download
 
+# Run only a subset of services (comma/space separated tokens; omit to run all)
+modules run enum_all --modules iam,storage gke
+
 # Include the opt-in Cloud Asset Inventory pull (additive: bare enum_all skips it)
 modules run enum_all --iam --asset-inventory
 
+# Reuse the cached hierarchy instead of re-discovering projects/folders/orgs
+modules run enum_all --iam --no-enum-resources
+
 # Scoped Resource Manager deep-dive while still discovering broadly
-modules run enum_all --resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
+modules run enum_all --modules resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 ```
 
-`enum_all` covers 43 GCP services. Per-service gate flags exist for the newer
-additions too, e.g. `--cloud-scheduler`, `--cloud-workflows`, `--spanner`,
-`--alloydb`, `--eventarc`, `--workstations`, `--cloud-billing`, `--cloud-shell`,
-`--cloud-logging`, `--orgpolicy`, and the opt-in
-`--asset-inventory`. `enum_all` also runs a once-only Google Workspace phase;
-`enum_gcp` is identical but skips Workspace, and `enum_google_workspace` runs
-only the Workspace enumerators.
+`enum_all` covers 43 GCP services. Choose which ones to run with `--modules`
+(comma/space separated tokens) — omit it to run everything. Tokens accept short
+names (`storage`, `iam`, `bq`, `gke`, `secrets`, `compute`, …) or full names
+(`cloud-storage`); run `modules run enum_all --list-modules` for the full list.
+`enum_all` also runs a once-only Google Workspace phase; `enum_gcp` is identical
+but skips Workspace, and `enum_google_workspace` runs only the Workspace enumerators.
 
 Google Workspace note:
 - **GCP credentials do not grant Workspace access.** The Workspace enumerators call the
