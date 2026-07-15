@@ -169,6 +169,10 @@ modules run enum_all --iam --all-permissions --download
 # Run only a subset of services (comma/space separated tokens; omit to run all)
 modules run enum_all --modules iam,storage gke
 
+# Only enumerate services whose API is actually ENABLED (probes serviceusage first,
+# then runs just those; falls back to all if the probe is denied/empty)
+modules run enum_all --iam --filter-enabled-services
+
 # Include the opt-in Cloud Asset Inventory pull (additive: bare enum_all skips it)
 modules run enum_all --iam --asset-inventory
 

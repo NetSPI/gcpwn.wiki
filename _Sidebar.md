@@ -10,6 +10,8 @@
 - [Workspace Instructions](Workspace-Instructions)
 - [Google Workspace Enumeration](Google-Workspace-Enumeration)
 - [CLI Module Reference](CLI-Module-Reference)
+- [Enumeration Module Reference](Enumeration-Module-Reference)
+- [Exploit Module Reference](Exploit-Module-Reference)
 - [Downloads to Disk](Downloads-to-Disk)
 - [Logging & Verbosity](Logging-and-Verbosity)
 - [Data View/Export](Data-View-Export)

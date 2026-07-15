@@ -2,9 +2,11 @@
 
 If you are new to GCPwn, read [Getting Started](Getting-Started) first.
 
-This page is meant to be the operator-facing module catalog: what each module does and the custom flags it supports.
+This page is the operator-facing module index: how to run modules, what the runner flags do, and links to the full per-module catalogs.
 
-This reference is generated from the current module mappings and parser flags in source code.
+> **Module catalogs have been split for readability:**
+> - [Enumeration Module Reference](Enumeration-Module-Reference) — all `enum_*`, workspace, and unauthenticated modules
+> - [Exploit Module Reference](Exploit-Module-Reference) — all `exploit_*` modules with per-action breakdowns, flag tables, example scenarios, and `--dangerous-overwrite` guidance
 
 ## Table of Contents
 
@@ -84,6 +86,7 @@ Always verify module-specific flags with `modules run <module_name> -h`.
 | --- | --- | --- |
 | `--modules` | **Pick which services to run** (comma/space separated tokens). Omit to run EVERY service. Accepts short names (`storage`, `iam`, `bq`, `gke`, `secrets`, `compute`, …) or full names (`cloud-storage`). Replaces the old per-service flags. | e.g. `--modules storage,iam gke` |
 | `--list-modules` | Print every `--modules` service token (with aliases) and exit. | `store_true` |
+| `--filter-enabled-services`, `--filter-enabled` | Probe each project's ENABLED APIs (serviceusage) ONCE, then enumerate ONLY the services whose API is enabled instead of brute-forcing all ~40. Falls back to running everything for a project when the probe is denied/empty. Composes with `--modules` (intersection). | `store_true` |
 | `--skip-resource-manager`, `--no-enum-resources` | Skip Resource Manager discovery: do NOT (re-)enumerate projects/folders/orgs; reuse the already-cached hierarchy. Use when it is unchanged since a prior (slow) run. | `store_true` |
 | `--parallel-services` | Enumerate services concurrently across projects with N workers (default `1` = sequential). Prints a resume token at start. | int, default `1` |
 | `--resume` | Resume a prior `--parallel-services` run by its token: re-runs ONLY the units left incomplete. | token string |
@@ -144,6 +147,9 @@ modules run enum_all --modules compute,storage --regions-list us-central1
 
 # TLDR: Run just IAM + Cloud Storage + GKE (short tokens; comma OR space separated)
 modules run enum_all --modules iam,storage gke
+
+# TLDR: Only enumerate services whose API is actually ENABLED (probe serviceusage first)
+modules run enum_all --iam --filter-enabled-services
 
 # TLDR: Reuse the cached project/folder/org hierarchy (skip Resource Manager re-discovery)
 modules run enum_all --iam --no-enum-resources

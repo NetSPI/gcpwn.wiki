@@ -18,6 +18,7 @@ TLDR module split:
 - [OpenGraph Node Customize TLDR](#opengraph-node-customize-tldr)
 - [Core Flags](#core-flags)
 - [Step-Selective Flags](#step-selective-flags)
+- [Cross-Project Service Account Usage](#cross-project-service-account-usage)
 - [OpenGraph Reference Pages](#opengraph-reference-pages)
 
 ## Graphing Strategy
@@ -298,6 +299,9 @@ Interactive walkthrough:
 | `--use-existing-opengraph-db` | Skip the rebuild and re-export from already-persisted `opengraph_nodes`/`opengraph_edges` |
 | `--include-all` | Keep broader IAM-derived edges (more complete, noisier output) |
 | `--expand-inherited` | Expand inherited IAM scope fan-out across org/folder/project/resource hierarchy |
+| `--cross-sa-project-allowed [PROJECT_ID ...]` | Model attack paths where the `actAs` SA lives in a **different** project than the compute resource (Cloud Run/Build/Scheduler). Off by default. Pass `all` to enable globally, or specific project IDs to limit scope. See [Cross-Project Service Account Usage](#cross-project-service-account-usage) |
+| `--deny-policies` | Factor IAM v2 Deny Policies into the graph as a final filter — allow minus deny. Requires `enum_gcp_policy_bindings` to have collected deny policies |
+| `--exclude-service-agents` | Drop service agent nodes and their edges from the output before persistence |
 | `--cond-eval` | Conditional evaluation mode (currently pass-through behavior) |
 
 ## Step-Selective Flags
@@ -310,6 +314,78 @@ If no step-selective flags are passed, all stages run.
 | `--iam-bindings` | IAM bindings stage |
 | `--inferred-permissions` | Inferred-permissions stage |
 | `--resource-expansion` | Resource-expansion stage |
+
+## Cross-Project Service Account Usage
+
+By default, GCPwn's OpenGraph only draws `actAs`-based attack paths (Cloud Run, Cloud Build, Cloud Scheduler) when the target service account is in the **same project** as the resource being created. This matches GCP's default constraint: `iam.disableCrossProjectServiceAccountUsage` is enforced at the project level, and most projects block it.
+
+If that constraint has been **disabled** in a project, a principal with `iam.serviceAccounts.actAs` on a SA in project B can create a Cloud Run service in project A pinned to that SA. GCPwn will miss those paths unless you tell it cross-project usage is in play.
+
+### The flag
+
+```bash
+# Allow cross-project paths for specific projects (recommended — avoids false positives)
+modules run process_og_gcpwn_data --cross-sa-project-allowed proj-a proj-b
+
+# Allow cross-project paths for every project in the workspace (use only if you know the constraint is off everywhere)
+modules run process_og_gcpwn_data --cross-sa-project-allowed all
+# or equivalently:
+modules run process_og_gcpwn_data --cross-sa-project-allowed
+```
+
+Pass the project IDs of the **resource-hosting** projects (the ones where Cloud Run / Cloud Build / Scheduler jobs are created), not the SA's home project.
+
+### How to check if it applies to a project
+
+Run this against each project you want to verify:
+
+```bash
+gcloud resource-manager org-policies describe \
+  iam.disableCrossProjectServiceAccountUsage \
+  --project PROJECT_ID \
+  --format="value(booleanPolicy.enforced)"
+```
+
+| Output | Meaning |
+|--------|---------|
+| `True` | Constraint is **enforced** — cross-project SA usage is blocked (default). Do NOT pass this project to `--cross-sa-project-allowed`. |
+| `False` | Constraint is **disabled** — cross-project SA usage is allowed. Add this project ID to `--cross-sa-project-allowed`. |
+| *(empty / not found)* | No project-level override; the constraint inherits from the folder or org. Check the parent. |
+
+To check the org-level default:
+
+```bash
+gcloud resource-manager org-policies describe \
+  iam.disableCrossProjectServiceAccountUsage \
+  --organization ORG_ID \
+  --format="value(booleanPolicy.enforced)"
+```
+
+### Example
+
+Your workspace covers `proj-app` (hosts Cloud Run services) and `proj-shared-sa` (hosts service accounts). You suspect `proj-app` has the constraint disabled:
+
+```bash
+gcloud resource-manager org-policies describe \
+  iam.disableCrossProjectServiceAccountUsage \
+  --project proj-app \
+  --format="value(booleanPolicy.enforced)"
+# Returns: False  <-- cross-project SA usage is allowed in proj-app
+```
+
+Re-run OpenGraph with that project flagged:
+
+```bash
+modules run process_og_gcpwn_data --cross-sa-project-allowed proj-app
+```
+
+GCPwn will now include paths like:
+```
+attacker -> actAs -> sa@proj-shared-sa -> CREATE_CLOUDRUN_SERVICE_AS_SA -> proj-app
+```
+that would otherwise be hidden.
+
+---
 
 ## OpenGraph Reference Pages
 
