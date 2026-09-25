@@ -4,9 +4,9 @@ This page describes what "default" OpenGraph output emphasizes before you add `-
 
 ## Table of Contents
 
-- [Default Behavior](#default-behavior)
-- [Default Dangerous Rule Set](#default-dangerous-rule-set)
-- [Collapsed Role Edges](#collapsed-role-edges)
+- [Default Behavior](#user-content-default-behavior)
+- [Default Dangerous Rule Set](#user-content-default-dangerous-rule-set)
+- [Collapsed Role Edges](#user-content-collapsed-role-edges)
 
 ## Default Behavior
 

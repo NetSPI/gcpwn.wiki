@@ -4,12 +4,12 @@ This page focuses on the two core workflows most operators use, plus OpenGraph w
 
 ## Table of Contents
 
-- [Use Case 1: Enumerate Everything Path](#use-case-1-enumerate-everything-path)
-- [Use Case 2: Non-Interactive (No REPL) Run](#use-case-2-non-interactive-no-repl-run)
-- [Use Case 3: Brute Force Permissions Path](#use-case-3-brute-force-permissions-path)
-- [Use Case 4: OpenGraph Pathing at the End](#use-case-4-opengraph-pathing-at-the-end)
-- [Use Case 5: OpenGraph from a Cloud Asset Inventory Export File](#use-case-5-opengraph-from-a-cloud-asset-inventory-export-file)
-- [Common BloodHound Cypher Queries](#common-bloodhound-cypher-queries)
+- [Use Case 1: Enumerate Everything Path](#user-content-use-case-1-enumerate-everything-path)
+- [Use Case 2: Non-Interactive (No REPL) Run](#user-content-use-case-2-non-interactive-no-repl-run)
+- [Use Case 3: Brute Force Permissions Path](#user-content-use-case-3-brute-force-permissions-path)
+- [Use Case 4: OpenGraph Pathing at the End](#user-content-use-case-4-opengraph-pathing-at-the-end)
+- [Use Case 5: OpenGraph from a Cloud Asset Inventory Export File](#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file)
+- [Common BloodHound Cypher Queries](#user-content-common-bloodhound-cypher-queries)
 
 ## Use Case 1: Enumerate Everything Path
 

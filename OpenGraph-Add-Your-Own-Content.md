@@ -4,13 +4,13 @@ Use this page to add custom privilege-escalation or resource-access rules to GCP
 
 ## Table of Contents
 
-- [Files You Edit](#files-you-edit)
-- [Rule File Format](#rule-file-format)
-- [Add Necessary Permission Mapping](#add-necessary-permission-mapping)
-- [Single-Permission Rule](#single-permission-rule)
-- [Combo Rule (multi-permission + actAs)](#combo-rule-multi-permission--actas)
-- [Resource Scope Tokens](#resource-scope-tokens)
-- [Validation Workflow](#validation-workflow)
+- [Files You Edit](#user-content-files-you-edit)
+- [Rule File Format](#user-content-rule-file-format)
+- [Add Necessary Permission Mapping](#user-content-add-necessary-permission-mapping)
+- [Single-Permission Rule](#user-content-single-permission-rule)
+- [Combo Rule (multi-permission + actAs)](#user-content-combo-rule-multi-permission--actas)
+- [Resource Scope Tokens](#user-content-resource-scope-tokens)
+- [Validation Workflow](#user-content-validation-workflow)
 
 ## Files You Edit
 

@@ -8,9 +8,9 @@ For the full per-module flag reference for enumeration modules, see [Enumeration
 
 ## Table of Contents
 
-- [process_gcp_iam_bindings](#process_gcp_iam_bindings)
-- [process_og_gcpwn_data](#process_og_gcpwn_data)
-- [process_og_node_color_images](#process_og_node_color_images)
+- [process_gcp_iam_bindings](#user-content-process_gcp_iam_bindings)
+- [process_og_gcpwn_data](#user-content-process_og_gcpwn_data)
+- [process_og_node_color_images](#user-content-process_og_node_color_images)
 
 ---
 

@@ -6,42 +6,42 @@ This page is the canonical authentication reference for GCPwn. It covers each au
 
 ## Table of Contents
 
-- [Auth Modes at a Glance](#auth-modes-at-a-glance)
-- [GCPwn Startup Commands](#gcpwn-startup-commands)
-- [After Startup](#after-startup)
-- [Non-Interactive Runs (`--module`)](#non-interactive-runs---module)
-- [Tokeninfo Quick Note](#tokeninfo-quick-note)
-- [Application Default Credentials (ADC)](#application-default-credentials-adc)
-  - [ADC Overview](#adc-overview)
-  - [ADC TLDR Setup](#adc-tldr-setup)
-  - [ADC Field Mapping](#adc-field-mapping)
-  - [ADC Deep Dive/Setup](#adc-deep-divesetup)
-- [OAuth2 Token](#oauth2-token)
-  - [OAuth2 Overview](#oauth2-overview)
-  - [OAuth2 TLDR Setup](#oauth2-tldr-setup)
-  - [OAuth2 Field Mapping](#oauth2-field-mapping)
-  - [OAuth2 Deep Dive/Setup](#oauth2-deep-divesetup)
-- [Service Account Key](#service-account-key)
-  - [Service Account Key Overview](#service-account-key-overview)
-  - [Service Account Key TLDR Setup](#service-account-key-tldr-setup)
-  - [Service Account Key Field Mapping](#service-account-key-field-mapping)
-  - [Service Account Key Deep Dive/Setup](#service-account-key-deep-divesetup)
-- [Implicit Delegation (Impersonation Chains)](#implicit-delegation-impersonation-chains)
-  - [Implicit Delegation Overview](#implicit-delegation-overview)
-  - [Implicit Delegation gcpwn Setup](#implicit-delegation-gcpwn-setup)
-  - [Implicit Delegation Commands](#implicit-delegation-commands)
-  - [How Chains Work](#how-chains-work)
-- [Google Workspace (Domain-Wide Delegation)](#google-workspace-domain-wide-delegation)
-  - [Google Workspace Overview](#google-workspace-overview)
-  - [Google Workspace gcpwn Setup](#google-workspace-gcpwn-setup)
-  - [Google Workspace Module Flags](#google-workspace-module-flags)
-  - [Credential Paths](#credential-paths)
-- [Add Credentials Post-Startup (`creds add`)](#add-credentials-post-startup-creds-add)
-- [Replace Credentials Post-Startup (`creds replace`)](#replace-credentials-post-startup-creds-replace)
-- [Update Credentials Post-Startup (`creds update`)](#update-credentials-post-startup-creds-update)
-- [Auth Operational Notes](#auth-operational-notes)
-- [Common Auth Errors](#common-auth-errors)
-- [Source References](#source-references)
+- [Auth Modes at a Glance](#user-content-auth-modes-at-a-glance)
+- [GCPwn Startup Commands](#user-content-gcpwn-startup-commands)
+- [After Startup](#user-content-after-startup)
+- [Non-Interactive Runs (`--module`)](#user-content-non-interactive-runs---module)
+- [Tokeninfo Quick Note](#user-content-tokeninfo-quick-note)
+- [Application Default Credentials (ADC)](#user-content-application-default-credentials-adc)
+  - [ADC Overview](#user-content-adc-overview)
+  - [ADC TLDR Setup](#user-content-adc-tldr-setup)
+  - [ADC Field Mapping](#user-content-adc-field-mapping)
+  - [ADC Deep Dive/Setup](#user-content-adc-deep-divesetup)
+- [OAuth2 Token](#user-content-oauth2-token)
+  - [OAuth2 Overview](#user-content-oauth2-overview)
+  - [OAuth2 TLDR Setup](#user-content-oauth2-tldr-setup)
+  - [OAuth2 Field Mapping](#user-content-oauth2-field-mapping)
+  - [OAuth2 Deep Dive/Setup](#user-content-oauth2-deep-divesetup)
+- [Service Account Key](#user-content-service-account-key)
+  - [Service Account Key Overview](#user-content-service-account-key-overview)
+  - [Service Account Key TLDR Setup](#user-content-service-account-key-tldr-setup)
+  - [Service Account Key Field Mapping](#user-content-service-account-key-field-mapping)
+  - [Service Account Key Deep Dive/Setup](#user-content-service-account-key-deep-divesetup)
+- [Implicit Delegation (Impersonation Chains)](#user-content-implicit-delegation-impersonation-chains)
+  - [Implicit Delegation Overview](#user-content-implicit-delegation-overview)
+  - [Implicit Delegation gcpwn Setup](#user-content-implicit-delegation-gcpwn-setup)
+  - [Implicit Delegation Commands](#user-content-implicit-delegation-commands)
+  - [How Chains Work](#user-content-how-chains-work)
+- [Google Workspace (Domain-Wide Delegation)](#user-content-google-workspace-domain-wide-delegation)
+  - [Google Workspace Overview](#user-content-google-workspace-overview)
+  - [Google Workspace gcpwn Setup](#user-content-google-workspace-gcpwn-setup)
+  - [Google Workspace Module Flags](#user-content-google-workspace-module-flags)
+  - [Credential Paths](#user-content-credential-paths)
+- [Add Credentials Post-Startup (`creds add`)](#user-content-add-credentials-post-startup-creds-add)
+- [Replace Credentials Post-Startup (`creds replace`)](#user-content-replace-credentials-post-startup-creds-replace)
+- [Update Credentials Post-Startup (`creds update`)](#user-content-update-credentials-post-startup-creds-update)
+- [Auth Operational Notes](#user-content-auth-operational-notes)
+- [Common Auth Errors](#user-content-common-auth-errors)
+- [Source References](#user-content-source-references)
 
 ## Auth Modes at a Glance
 
@@ -130,7 +130,7 @@ optionally supplies a project context for modules that derive target URLs from i
 Run an **authenticated** module against a **stored credential** by supplying the
 workspace and credential *names* as flags — the credential must already have been added
 to that workspace via a previous interactive session (see
-[GCPwn Startup Commands](#gcpwn-startup-commands)):
+[GCPwn Startup Commands](#user-content-gcpwn-startup-commands)):
 
 ```bash
 # Enumerate IAM against the credential's own project
@@ -768,7 +768,7 @@ creds update [<credname>] [--email <email>] [--project-id <id>] [--delegates <sa
 | --- | --- |
 | `--email` | Override the stored identity email |
 | `--project-id` | Set or override the default project for this credential |
-| `--delegates` | Comma-separated SA emails forming an implicit delegation chain — see [Implicit Delegation](#implicit-delegation-impersonation-chains) |
+| `--delegates` | Comma-separated SA emails forming an implicit delegation chain — see [Implicit Delegation](#user-content-implicit-delegation-impersonation-chains) |
 
 **Example — configure a credential immediately after loading:**
 
@@ -786,7 +786,7 @@ creds update [<credname>] [--email <email>] [--project-id <id>] [--delegates <sa
 - `creds info` prints current credential summary and discovered permission view.
 - `creds info --csv` exports flattened permission rows for review/filtering.
 - `creds tokeninfo` works for OAuth-style creds and is metadata enrichment only.
-- `creds update [<credname>] [--email] [--project-id] [--delegates]` — updates stored metadata without touching the credential itself; see [Update Credentials Post-Startup](#update-credentials-post-startup-creds-update).
+- `creds update [<credname>] [--email] [--project-id] [--delegates]` — updates stored metadata without touching the credential itself; see [Update Credentials Post-Startup](#user-content-update-credentials-post-startup-creds-update).
 
 ## Common Auth Errors
 

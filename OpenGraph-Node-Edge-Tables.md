@@ -10,11 +10,11 @@ Coverage note:
 
 ## Table of Contents
 
-- [Node Types](#node-types)
-- [Edge Types](#edge-types)
-- [Identity / Membership Edges](#identity--membership-edges)
-- [Inferred Permission Edges](#inferred-permission-edges)
-- [Dangerous Rule Edges](#dangerous-rule-edges)
+- [Node Types](#user-content-node-types)
+- [Edge Types](#user-content-edge-types)
+- [Identity / Membership Edges](#user-content-identity--membership-edges)
+- [Inferred Permission Edges](#user-content-inferred-permission-edges)
+- [Dangerous Rule Edges](#user-content-dangerous-rule-edges)
 
 ## Node Types
 

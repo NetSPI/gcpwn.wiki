@@ -11,16 +11,16 @@ TLDR module split:
 
 ## Table of Contents
 
-- [Graphing Strategy](#graphing-strategy)
-- [Importing Data (Data Sources)](#importing-data-data-sources)
-- [Main Command](#main-command)
-- [Build From a Cloud Asset Inventory Export File](#build-from-a-cloud-asset-inventory-export-file)
-- [OpenGraph Node Customize TLDR](#opengraph-node-customize-tldr)
-- [Core Flags](#core-flags)
-- [Edge Categories](#edge-categories)
-- [Step-Selective Flags](#step-selective-flags)
-- [Cross-Project Service Account Usage](#cross-project-service-account-usage)
-- [OpenGraph Reference Pages](#opengraph-reference-pages)
+- [Graphing Strategy](#user-content-graphing-strategy)
+- [Importing Data (Data Sources)](#user-content-importing-data-data-sources)
+- [Main Command](#user-content-main-command)
+- [Build From a Cloud Asset Inventory Export File](#user-content-build-from-a-cloud-asset-inventory-export-file)
+- [OpenGraph Node Customize TLDR](#user-content-opengraph-node-customize-tldr)
+- [Core Flags](#user-content-core-flags)
+- [Edge Categories](#user-content-edge-categories)
+- [Step-Selective Flags](#user-content-step-selective-flags)
+- [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage)
+- [OpenGraph Reference Pages](#user-content-opengraph-reference-pages)
 
 ## Graphing Strategy
 
@@ -180,7 +180,7 @@ enumeration. Get a CAI export three ways, then graph it:
 | How you get CAI | Command(s) | Notes |
 | --- | --- | --- |
 | **In GCPwn** (into the native tables) | `modules run enum_asset_inventory --scope organizations/ORG_ID` (or `folders/ID` / `projects/ID`), then graph exactly as Source 1 — or in one pass `modules run enum_all --asset-inventory` (opt-in) | Populates the same tables; graph persists to the workspace |
-| **gcloud SDK** (to a file) | `gcloud asset export --organization ORG_ID --content-type resource --output-path gs://BUCKET/assets.json` (repeat with `--content-type iam-policy`), download the NDJSON, then `process_og_gcpwn_data --cai-file assets.json` | Builds straight from the file — no enum, no DB. See [Build From a CAI Export File](#build-from-a-cloud-asset-inventory-export-file) |
+| **gcloud SDK** (to a file) | `gcloud asset export --organization ORG_ID --content-type resource --output-path gs://BUCKET/assets.json` (repeat with `--content-type iam-policy`), download the NDJSON, then `process_og_gcpwn_data --cai-file assets.json` | Builds straight from the file — no enum, no DB. See [Build From a CAI Export File](#user-content-build-from-a-cloud-asset-inventory-export-file) |
 | **Cloud Console UI** | Console → **Asset Inventory** → **Export** → select **Resource** (and **IAM Policy**) content types → export to a GCS bucket (or BigQuery), download the NDJSON, then `--cai-file` it | Same as the SDK path |
 
 > The in-GCPwn `enum_asset_inventory` path is opt-in inside `enum_all` (`--asset-inventory`) and
@@ -295,16 +295,16 @@ Interactive walkthrough:
 | Flag | Purpose |
 | --- | --- |
 | `-o` / `--out <dir>` | Output **directory** for exported OpenGraph JSON (files written as `opengraph_<folder_name>.json` plus any split outputs) |
-| `--cai-file <export>` | Build the graph directly from a Cloud Asset Inventory export file (NDJSON or JSON array) instead of SQLite; no prior enum/DB needed, export-only (not persisted). See [Build From a Cloud Asset Inventory Export File](#build-from-a-cloud-asset-inventory-export-file) |
+| `--cai-file <export>` | Build the graph directly from a Cloud Asset Inventory export file (NDJSON or JSON array) instead of SQLite; no prior enum/DB needed, export-only (not persisted). See [Build From a Cloud Asset Inventory Export File](#user-content-build-from-a-cloud-asset-inventory-export-file) |
 | `--reset` | Clear existing OpenGraph rows before rebuild |
 | `--use-existing-opengraph-db` | Skip the rebuild and re-export from already-persisted `opengraph_nodes`/`opengraph_edges` |
 | `--include-all` | Keep broader IAM-derived edges (more complete, noisier output) |
 | `--expand-inherited` | Expand inherited IAM scope fan-out across org/folder/project/resource hierarchy |
-| `--cross-sa-project-allowed [PROJECT_ID ...]` | Model attack paths where the `actAs` SA lives in a **different** project than the compute resource (Cloud Run/Build/Scheduler). Off by default. Pass `all` to enable globally, or specific project IDs to limit scope. See [Cross-Project Service Account Usage](#cross-project-service-account-usage) |
+| `--cross-sa-project-allowed [PROJECT_ID ...]` | Model attack paths where the `actAs` SA lives in a **different** project than the compute resource (Cloud Run/Build/Scheduler). Off by default. Pass `all` to enable globally, or specific project IDs to limit scope. See [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage) |
 | `--deny-policies` | Factor IAM v2 Deny Policies into the graph as a final filter — allow minus deny. Requires `enum_gcp_policy_bindings` to have collected deny policies |
 | `--exclude-service-agents` | Drop service agent nodes and their edges from the output before persistence |
 | `--cond-eval` | Conditional evaluation mode (currently pass-through behavior) |
-| `--edge-categories <CATEGORIES>` | Comma-separated edge categories to include from the edge rule file (default: `priv_escalation,sensitive_resource_access`). Pass `all` to include every category. See [Edge Categories](#edge-categories) |
+| `--edge-categories <CATEGORIES>` | Comma-separated edge categories to include from the edge rule file (default: `priv_escalation,sensitive_resource_access`). Pass `all` to include every category. See [Edge Categories](#user-content-edge-categories) |
 
 ## Edge Categories
 

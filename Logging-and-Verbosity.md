@@ -9,12 +9,12 @@ GCPwn has three independent knobs that control what you see and what gets record
 They are orthogonal: you can run quiet-but-tabular, or verbose-but-plain, in any combination.
 
 ## Table of Contents
-- [Verbosity: `-v` / `--debug`](#verbosity--v----debug)
-- [Output format: text vs table](#output-format-text-vs-table)
-- [Console line prefixes](#console-line-prefixes)
-- [On-disk run history](#on-disk-run-history)
-- [Download audit records](#download-audit-records)
-- [Errors and tracebacks](#errors-and-tracebacks)
+- [Verbosity: `-v` / `--debug`](#user-content-verbosity--v----debug)
+- [Output format: text vs table](#user-content-output-format-text-vs-table)
+- [Console line prefixes](#user-content-console-line-prefixes)
+- [On-disk run history](#user-content-on-disk-run-history)
+- [Download audit records](#user-content-download-audit-records)
+- [Errors and tracebacks](#user-content-errors-and-tracebacks)
 
 ## Verbosity: `-v` / `--debug`
 

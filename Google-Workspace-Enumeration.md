@@ -13,7 +13,7 @@ Google Workspace and GCP IAM are **two independent privilege systems**:
 - A credential's **GCP IAM role** (e.g. `roles/viewer` at the org) governs GCP resources — it has **no bearing** on Workspace.
 - **Workspace access** comes from either a **Workspace admin user** or a **service account with domain‑wide delegation (DWD)** impersonating an admin.
 
-So a service account that is *only* a GCP viewer can, via DWD, act as a Workspace **super‑admin** — a takeover path that normal GCP IAM enumeration never shows. GCPwn models exactly this (see [OpenGraph](#opengraph-the-dwd-attack-path) below).
+So a service account that is *only* a GCP viewer can, via DWD, act as a Workspace **super‑admin** — a takeover path that normal GCP IAM enumeration never shows. GCPwn models exactly this (see [OpenGraph](#user-content-opengraph-the-dwd-attack-path) below).
 
 Workspace is **tenant‑scoped** (by `directoryCustomerId`, e.g. `C0xxxxxxx`), not per‑project — so these modules run **once**, not per project.
 
