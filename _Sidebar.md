@@ -2,24 +2,27 @@
 
 - [Home](Home)
 - [Getting Started](Getting-Started)
-- [Common Use Cases](Common-Use-Cases)
-
-## Core Operations
-
 - [Authentication Reference](Authentication-Reference)
+- [Common Use Cases](Common-Use-Cases)
 - [Workspace Instructions](Workspace-Instructions)
-- [Google Workspace Enumeration](Google-Workspace-Enumeration)
+
+## Module References & Flags
+
 - [CLI Module Reference](CLI-Module-Reference)
 - [Enumeration Module Reference](Enumeration-Module-Reference)
+- [Process Module Reference](Process-Module-Reference)
 - [Exploit Module Reference](Exploit-Module-Reference)
+- [Google Workspace Enumeration](Google-Workspace-Enumeration)
+
+## Downloads & Logging
+
 - [Downloads to Disk](Downloads-to-Disk)
-- [Logging & Verbosity](Logging-and-Verbosity)
 - [Data View/Export](Data-View-Export)
+- [Logging & Verbosity](Logging-and-Verbosity)
+
+## IAM + OpenGraph Workflows
+
 - [IAM Enumeration and Analysis Workflow](IAM-Enumeration-and-Analysis-Workflow)
-- [Troubleshooting and FAQ](Troubleshooting-and-FAQ)
-
-## OpenGraph
-
 - [OpenGraph Overview and Usage](OpenGraph-Overview-and-Usage)
 - [OpenGraph - Node/Edge Tables](OpenGraph-Node-Edge-Tables)
 - [OpenGraph - Default Priv Escalation Mode](OpenGraph-Default-Priv-Escalation-Mode)
@@ -28,8 +31,9 @@
 - [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
 - [OpenGraph - AI Agent Reference](OpenGraph-AI-Agent-Reference)
 
-## Development
+## Development and Operations
 
 - [Module Development Guide](Module-Development-Guide)
+- [Troubleshooting and FAQ](Troubleshooting-and-FAQ)
 - [Contributing (Repository)](https://github.com/NetSPI/gcpwn/blob/main/CONTRIBUTING.md)
 - [Tests (Repository)](https://github.com/NetSPI/gcpwn/tree/main/tests)
