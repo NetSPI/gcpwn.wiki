@@ -14,7 +14,7 @@ This guide reflects the current package layout and helper APIs.
   `cloud_identity/`, `directory/`, with shared infra in `workspace/common.py`).
 - `gcpwn/modules/everything/...` — cross-cutting modules that span services:
   `enum_all`, `enum_gcp`, `enum_google_workspace`, `enum_gcp_policy_bindings`,
-  `exploit_gcp_setiampolicy`, `process_gcp_iam_bindings`, `analyze_vulns`.
+  `exploit_gcp_setiampolicy`, `process_gcp_iam_bindings`.
 - `gcpwn/modules/opengraph/...` — the BloodHound OpenGraph pipeline.
 
 Within a service dir:
@@ -129,9 +129,12 @@ Hooks you typically override:
   (this is where you surface the offensively interesting fields, e.g. the SA a
   scheduler job impersonates).
 
-> **DB writes are main-thread only.** `save()` writes to the single-threaded
-> `DataController`. Never call it from a `parallel_map` worker — `run_components`
-> already collects on the main thread.
+> **Prefer collect-on-main for DB writes.** `save()` routes through the
+> `DataController`'s process-wide lock, so calling it from a `parallel_map` worker
+> is *safe* (it blocks on the lock and will not raise `sqlite3.ProgrammingError`).
+> Prefer collecting results on the main thread and saving there: it avoids every
+> worker queuing on the same write lock. `run_components` already collects on the
+> main thread.
 
 ### The module (`enum_<svc>.py`)
 
@@ -289,7 +292,7 @@ Relevant areas:
 
 If adding new dangerous-path logic:
 
-1. Update rule definitions (`og_privilege_escalation_paths.json`)
+1. Update rule definitions (`og_defined_edges.json`)
 2. Update permission map coverage (`og_permission_to_roles_map.json`)
 3. Add/adjust OpenGraph unit tests:
    - rule variants

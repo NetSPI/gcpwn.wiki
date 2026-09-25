@@ -13,25 +13,32 @@ This page is the canonical authentication reference for GCPwn. It covers each au
 - [Tokeninfo Quick Note](#tokeninfo-quick-note)
 - [Application Default Credentials (ADC)](#application-default-credentials-adc)
   - [ADC Overview](#adc-overview)
-  - [ADC Setup](#adc-setup)
-  - [ADC Tool Input Examples](#adc-tool-input-examples)
+  - [ADC TLDR Setup](#adc-tldr-setup)
   - [ADC Field Mapping](#adc-field-mapping)
-  - [ADC Retrieve Credentials](#adc-retrieve-credentials)
+  - [ADC Deep Dive/Setup](#adc-deep-divesetup)
 - [OAuth2 Token](#oauth2-token)
   - [OAuth2 Overview](#oauth2-overview)
-  - [OAuth2 Setup](#oauth2-setup)
-  - [OAuth2 Tool Input Examples](#oauth2-tool-input-examples)
+  - [OAuth2 TLDR Setup](#oauth2-tldr-setup)
   - [OAuth2 Field Mapping](#oauth2-field-mapping)
-  - [OAuth2 Retrieve Credentials](#oauth2-retrieve-credentials)
-- [No Service Account Key? Load a User Token](#no-service-account-key-load-a-user-token)
+  - [OAuth2 Deep Dive/Setup](#oauth2-deep-divesetup)
 - [Service Account Key](#service-account-key)
   - [Service Account Key Overview](#service-account-key-overview)
   - [Service Account Key TLDR Setup](#service-account-key-tldr-setup)
   - [Service Account Key Field Mapping](#service-account-key-field-mapping)
-  - [Service Account Key Tool Input Examples](#service-account-key-tool-input-examples)
-  - [Service Account Key Retrieve Credentials](#service-account-key-retrieve-credentials)
   - [Service Account Key Deep Dive/Setup](#service-account-key-deep-divesetup)
+- [Implicit Delegation (Impersonation Chains)](#implicit-delegation-impersonation-chains)
+  - [Implicit Delegation Overview](#implicit-delegation-overview)
+  - [Implicit Delegation gcpwn Setup](#implicit-delegation-gcpwn-setup)
+  - [Implicit Delegation Commands](#implicit-delegation-commands)
+  - [How Chains Work](#how-chains-work)
 - [Google Workspace (Domain-Wide Delegation)](#google-workspace-domain-wide-delegation)
+  - [Google Workspace Overview](#google-workspace-overview)
+  - [Google Workspace gcpwn Setup](#google-workspace-gcpwn-setup)
+  - [Google Workspace Module Flags](#google-workspace-module-flags)
+  - [Credential Paths](#credential-paths)
+- [Add Credentials Post-Startup (`creds add`)](#add-credentials-post-startup-creds-add)
+- [Replace Credentials Post-Startup (`creds replace`)](#replace-credentials-post-startup-creds-replace)
+- [Update Credentials Post-Startup (`creds update`)](#update-credentials-post-startup-creds-update)
 - [Auth Operational Notes](#auth-operational-notes)
 - [Common Auth Errors](#common-auth-errors)
 - [Source References](#source-references)
@@ -40,10 +47,12 @@ This page is the canonical authentication reference for GCPwn. It covers each au
 
 | Auth Type | Supported in GCPwn | Typical Credential Source | Rotation Model | Common Use |
 | --- | --- | --- | --- | --- |
-| ADC (`adc`) | Yes | Local Google auth defaults / ADC JSON | Refresh-token backed OAuth flow | Standard operator workflow with `gcloud`. Can result in OAuth2 tokens for next row being created, but has refresh mechanism backing. |
-| OAuth2 bare token (`oauth2 --token`) | Yes | Direct bearer token input | Short-lived bearer token, no refresh material | Testing standalone delegated/harvested access tokens identified (ex `ya29.a0AfH6SM...`) |
-| OAuth2 token file (`oauth2 --token-file`) | Yes | An `authorized_user`-shaped JSON (a `token.json`, same shape as an ADC file) | Refresh-token backed — reloads/auto-renews like ADC | Loading a pre-obtained user credential — one you obtained elsewhere, recovered from a compromised host, or exported from another tool. |
-| Service account key (`service-acc-key` / `service`) | Yes | Service account JSON key file | Long-lived key unless rotated | Service-account identity operations |
+| ADC (`adc`) | Yes | Local `gcloud auth application-default login` ADC file | Refresh-token backed, auto-renews | Standard operator workflow with `gcloud` |
+| OAuth2 bare token (`oauth2 --token`) | Yes | Harvested access token (`ya29.…`) | Short-lived bearer token, no refresh | Testing standalone/harvested tokens from SSRF, IMDS, gcloud token cache |
+| OAuth2 token file (`creds add --token-file`) | Yes | `authorized_user`-shaped `token.json` with a refresh token | Refresh-token backed, auto-renews (credtype `adc-file`) | Loading a pre-obtained user credential recovered from a compromised host or exported from another tool |
+| Service account key (`service-acc-key`) | Yes | Service account JSON key file | Long-lived key until rotated | Service-account identity operations |
+| Implicit delegation chain (`creds update --delegates`) | Yes | Any loaded credential + chain of SA emails | Same as the base credential | Hopping through one or more intermediate SAs to a final target SA |
+| Google Workspace / DWD | Yes | Admin user credential or SA with DWD configured | Same as the base credential | Cloud Identity / Admin SDK enumeration as a Workspace admin |
 
 ## GCPwn Startup Commands
 
@@ -78,11 +87,9 @@ service-acc-key app-sa --service-file /tmp/app-sa.json
 
 You can also select an existing credential by name/index, or press Enter to continue without loading credentials.
 
-> The startup screen above is a shorthand for the three most common cases. `--token-file`
-> (no service account / no ADC needed — see
-> [below](#no-service-account-key-load-a-user-token)) is only available via the in-workspace
-> `creds add` command, not the startup menu — press **Enter** to skip startup creds (or load
-> any existing credential) and run it once you're in the workspace.
+> **Tip:** To load an `authorized_user`-shaped `token.json` (with refresh material and
+> auto-renew), use `creds add CRED_NAME --type oauth2 --token-file token.json --assume`
+> in-workspace. This stores as credtype `adc-file` and auto-renews via the embedded refresh token.
 
 ## After Startup
 
@@ -90,12 +97,13 @@ You can also select an existing credential by name/index, or press Enter to cont
 - `creds swap [<credname>]`
 - `creds info [<credname>] [--csv]`
 - `creds tokeninfo [<credname>]`
+- `creds update [<credname>] [--email <email>] [--project-id <id>] [--delegates <sa1,...>]`
 - `creds add <credname> --type <adc|oauth2|service> [credential flags...] [--assume]`
-- `creds update [<credname>] --type <adc|oauth2|service> [credential flags...] [--assume]`
+- `creds replace [<credname>] --type <adc|oauth2|service> [credential flags...] [--assume]`
 
-Add new credentials at startup (`adc`, `oauth2`, `service-acc-key`), or in-workspace via `creds add`
-(strictly more options, including `--token-file`), then use `creds update` to refresh stored
-credentials.
+Add new credentials at startup (`adc`, `oauth2`, `service-acc-key`), or in-workspace via `creds add`,
+then use `creds replace` to swap the underlying token/key in place. Use `creds update` to update stored metadata
+(email, project, or delegation chain) without replacing the credential.
 
 For full workspace command coverage, see [Workspace Instructions](Workspace-Instructions).
 
@@ -233,214 +241,53 @@ gcpwn> adc <credname> [--filepath-to-adc ~/.config/gcloud/application_default_cr
 
 ### ADC Deep Dive/Setup
 
-#### 1. Know which `gcloud` login matters
+#### Use `application-default login`, not `auth login`
 
-- `gcloud auth login`: authenticates the `gcloud` CLI user context. i.e. you can make further `gcloud` commands at command line as that user.
-- `gcloud auth application-default login`: creates ADC material for SDK/client-library usage. i.e. you can make further SDK calls as the user you authenticated as
+Two separate gcloud commands produce two different contexts:
 
-For GCPwn, `application-default login` is the key requirement because GCPwn relies on SDK-backed authentication resolution.
+- `gcloud auth login` — authenticates the gcloud CLI user (enables `gcloud` commands to run as you).
+- `gcloud auth application-default login` — writes an ADC file consumed by SDKs and GCPwn.
 
-#### 2. Start ADC browser authentication
+GCPwn uses SDK-backed authentication, so `application-default login` is the required step.
 
-```bash
-> gcloud auth application-default login
-Your browser has been opened to visit:
-
-    https://accounts.google.com/o/oauth2/auth?response_type=code&client_id=76408[REDACTED]
-```
-
-Sign in through the browser flow:
-
-![Sign-In-1](_images/Sign-In-1.png)
-![Sign-In-2](_images/Sign-In-2.png)
-![Sign-In-3](_images/Sign-In-3.png)
-![Sign-In-4](_images/Sign-In-4.png)
-
-#### 3. Confirm ADC file creation
-
-After redirecting back to localhost, Google writes your ADC credential file under `.config/gcloud`:
+#### Run browser auth and set project context
 
 ```bash
-Credentials saved to file: [/home/user/.config/gcloud/application_default_credentials.json]
-
-These credentials will be used by any library that requests Application Default Credentials (ADC).
+gcloud auth application-default login
+gcloud config set project PROJECT_ID
 ```
 
-Inspect the file. Note there is a client_id, client_secret, and refresh_token. These can be ingested as we will see by a python SDK/code for GCP to auto gen a token and make subsequent API calls. 
+After the browser flow completes, Google writes an ADC file to:
 
 ```
-# cat /home/user/.config/gcloud/application_default_credentials.json                                                     
-{
-  "account": "",
-  "client_id": "764086[REDACTED].apps.googleusercontent.com",
-  "client_secret": "d-FL[REDACTED]",
-  "refresh_token": "1//01i[REDACTED]",
-  "type": "authorized_user",
-  "universe_domain": "googleapis.com"
-} 
+~/.config/gcloud/application_default_credentials.json
 ```
 
-#### 4. Set project context explicitly
+The file contains a `client_id`, `client_secret`, and `refresh_token`. GCPwn exchanges the refresh token for an access token at runtime and auto-renews it when it expires. The ADC file itself does not encode a project target — set one explicitly with `gcloud config set project` before starting GCPwn.
 
-The ADC file itself does not set your intended project target. Set project context explicitly to avoid issues with gcpwn:
+#### Load into GCPwn and validate
 
-```
-# Set the project to avoid issues down the road
-gcloud config set project <PROJECT_ID>
-```
-
-#### 5. Understand refresh token vs access token behavior
-
-In the ADC file we saw a client_id, client_secret, refresh_token **but no access token** to send directly to a GCP API. You will typically see a refresh token, not a long-lived pre-generated access token.
-
-At runtime, GCPwn loads the ADC material, uses the material to request and store an access token, uses that access token for subsequent calls, and reuses stored refresh material (ex. refresh_token) for future auto-refresh attempts when the token is invalid.
-
-#### 6. Load ADC into GCPwn and validate with tokeninfo
-
-After startup, load ADC. Note this was successful and gcpwn in the background requested and stored an access token as we will see in the next step. 
-
-What you will notice is the final access token (ya29...) is opaque, or you can't decode it locally. Same with gpwn. If you want to decode the opaque access token to better enrich your data then run `creds tokeninfo` to inspect token metadata (email/scopes) from Google’s tokeninfo endpoint:
+At the startup prompt:
 
 ```text
-Welcome to your workspace! Type 'help' or '?' to see available commands.
-
-[-] No creds found
-Submit the name or index of an existing credential from above, or add NEW credentials via:
-  [1] adc      <credential_name> [--filepath-to-adc <adc_json_path>] [--tokeninfo]
-  [2] oauth2   <credential_name> --token <access_token> [--tokeninfo]
-  [3] service-acc-key <credential_name> --service-file <service_account_json_path>
-
-Tip: `--tokeninfo` queries Google's tokeninfo endpoint to capture scope/email for OAuth-style creds.
-
-Input: adc starting_user_token
-[*] Project ID of credentials is: <PROJECT_ID>
-[*] Credentials successfully added
-[*] Loading in ADC credentials...
-[*] Attempting to refresh the credentials using the stored refresh token. Note this is normal for brand new OAuth2 credentials added/updated.
-[*] Credentials successfully refreshed...
-[*] Credentials successfully stored/updated...
-[*] Proceeding with up-to-date ADC credentials for starting_user_token...
-[*] Loaded credentials starting_user_token
-(<PROJECT_ID>:starting_user_token)> creds tokeninfo
-[*] Checking credentials against https://oauth2.googleapis.com/tokeninfo endpoint...
-[*] Succeeded in querying tokeninfo. The response is shown below:
-{
-  "azp": "764086[TRUNCATED]",
-  "aud": "764086[TRUNCATED]",
-  "sub": "1057[TRUNCATED]",
-  "scope": "email https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/sqlservice.login https://www.googleapis.com/auth/userinfo.email openid",
-  "exp": "1778303317",
-  "expires_in": "3512",
-  "email": "[REDACTED_EMAIL]",
-  "email_verified": "true",
-  "access_type": "offline"
-}
-
-```
-#### 7. Verify session storage behavior
-
-If you want to see the actual access token generated, you can inspect the unified `databases/gcpwn.db` (the `session` table) to confirm that GCPwn stored session credential material, including refreshed access-token state:
-
-```
-# sqlite3 databases/gcpwn.db 
-SQLite version 3.46.1 2024-08-13 09:16:08
-Enter ".help" for usage hints.
-sqlite> SELECT workspace_id, credname, credtype, email, default_project FROM session;
-1|starting_user_token|adc|[REDACTED_EMAIL]|<PROJECT_ID>
-
+adc CRED_NAME [--filepath-to-adc ~/.config/gcloud/application_default_credentials.json]
 ```
 
-Session credential payload (formatted):
-
-```json
-{
-  "token": "ya29.a0AQvPyI[REDACTED]",
-  "refresh_token": "1//01in[REDACTED]",
-  "token_uri": "https://oauth2.googleapis.com/token",
-  "client_id": "76408[TRUNCATED]",
-  "client_secret": "d-FL[REDACTED]",
-  "universe_domain": "googleapis.com",
-  "account": "",
-  "expiry": "2026-05-09T05:08:36.410200Z"
-}
-```
-
-#### 8. Optional manual workflow for access token generation (without GCPwn)
-
-If needed, you can manually:
-
-1. exchange refresh token material for an access token
-2. send that access token to `/tokeninfo`
-3. Use that access token as a token input credential in gcpwn covered in the next section
-
-**Generate Access Token**
-```bash
-
-# curl request
-CLIENT_ID="<CLIENT_ID>"
-CLIENT_SECRET="<CLIENT_SECRET>"
-REFRESH_TOKEN="<REFRESH_TOKEN>"
-
-curl -sS -X POST "https://oauth2.googleapis.com/token" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "client_id=${CLIENT_ID}" \
-  --data-urlencode "client_secret=${CLIENT_SECRET}" \
-  --data-urlencode "refresh_token=${REFRESH_TOKEN}" \
-  --data-urlencode "grant_type=refresh_token"
-
-# curl example
-CLIENT_ID="764[TRUNCATED]"
-CLIENT_SECRET="d-FL[REDACTED]"
-REFRESH_TOKEN="1//01i[REDACTED]"
-
-curl -sS -X POST "https://oauth2.googleapis.com/token" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "client_id=${CLIENT_ID}" \
-  --data-urlencode "client_secret=${CLIENT_SECRET}" \
-  --data-urlencode "refresh_token=${REFRESH_TOKEN}" \
-  --data-urlencode "grant_type=refresh_token"
-{
-  "access_token": "ya29.a0AQvPyIOFt[REDACTED]",
-  "expires_in": 3599,
-  "scope": "https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/sqlservice.login openid https://www.googleapis.com/auth/cloud-platform",
-  "token_type": "Bearer",
-  "id_token": "eyJhbGciOiJSUz[REDACTE]"
-}  
-```
-**Send Token to /tokeninfo**
-```bash
-# curl request
->curl "https://oauth2.googleapis.com/tokeninfo?access_token=<token>"
-
-#example 
-> curl "https://oauth2.googleapis.com/tokeninfo?access_token=ya29.a0AQvPy[REDACTED]"
-{
-  "azp": "7640[TRUNCATED].com",
-  "aud": "7640[TRUNCATED].com",
-  "sub": "1057[TRUNCATED]",
-  "scope": "email https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/sqlservice.login https://www.googleapis.com/auth/userinfo.email openid",
-  "exp": "1778303317",
-  "expires_in": "3188",
-  "email": "[REDACTED_EMAIL]",
-  "email_verified": "true",
-  "access_type": "offline"
-}
-```
-#### 9. Refresh Creds
-
-Like I showed before, gcpwn ALSO stores the refresh material from ADC. So if your access token expires and the tool doesn't auto-refresh it, or you want to refresh your token sooner, you can do that as shown below assuming your adc creds have not changed
+GCPwn mints and stores an access token. Run `creds tokeninfo` to confirm identity and scopes:
 
 ```text
-(<PROJECT_ID>:starting_user_token)> creds update starting_user_token --type adc --assume
-[*] Project ID of credentials is: <PROJECT_ID>
-[*] Credentials successfully added
-[*] Loading in ADC credentials...
-[*] Attempting to refresh the credentials using the stored refresh token. Note this is normal for brand new OAuth2 credentials added/updated.
-[*] Credentials successfully refreshed...
-[*] Credentials successfully stored/updated...
-[*] Proceeding with up-to-date ADC credentials for starting_user_token...
-[*] Loaded credentials starting_user_token
+(PROJECT_ID:CRED_NAME)> creds tokeninfo
 ```
+
+#### Refresh credentials
+
+If the access token expires and auto-refresh fails, or you want to force a token refresh:
+
+```text
+(PROJECT_ID:CRED_NAME)> creds replace CRED_NAME --type adc --assume
+```
+
+This reloads the ADC file from disk and exchanges the refresh token for a fresh access token.
 
 ## OAuth2 Token
 
@@ -593,39 +440,8 @@ A standalone OAuth2 token cannot be refreshed unless you also have refresh mater
 When a token expires, obtain a new token for the same principal and update the existing credential name:
 
 ```bash
-creds update redteam-token --type oauth2 --token ya29.NEWTOKEN... --assume
+creds replace redteam-token --type oauth2 --token ya29.NEWTOKEN... --assume
 ```
-
-## No Service Account Key? Load a User Token
-
-Every auth mode above assumes you already have *something* — an ADC file, a harvested
-token, a service-account key. Two notes for the "I only have X" cases:
-
-**Have a user's token already?** Load it directly — no service account or ADC needed. An
-`authorized_user`-shaped JSON (a `token.json`, refresh token included) auto-renews like
-ADC; a bare `ya29.` access token works too but expires in ~1h with no refresh:
-
-```bash
-creds add CRED_NAME --type oauth2 --token-file token.json --assume   # refresh-token backed, auto-renews
-creds add CRED_NAME --type oauth2 --token ya29.<...> --assume         # bare access token, ~1h, no refresh
-```
-
-This is a general Google user credential — if the identity has IAM grants on GCP
-projects the regular `enum_*`/`exploit_*` GCP modules work against it; if it's a Workspace
-admin the Workspace modules work against it directly (no impersonation needed).
-
-**Only have an email + password, no token?** Google has **no password→token API** (no
-`ClientLogin`/ROPC-style endpoint for Google identities — a deliberate security decision),
-so raw credentials cannot be exchanged for a token programmatically. The equivalent is a
-one-time interactive OAuth consent in a browser; a built-in `creds login` browser flow is
-**planned but not currently shipped**. For now, mint an `authorized_user` token
-out-of-band — e.g. `gcloud auth application-default login` on a machine with a browser —
-and load the resulting `token.json` with `--token-file` above.
-
-For Google **Workspace**, the intended path is a **service account with domain-wide
-delegation** impersonating an admin — see
-[Google Workspace Enumeration](Google-Workspace-Enumeration) (customer ID, `--impersonate`,
-per-module scopes).
 
 ## Service Account Key
 
@@ -700,109 +516,277 @@ The tool should auto-detect the project based off the project_id field in the ke
 
 Service account keys don't auto-refresh like the ADC example. If you recover another keyf or the same principle you can update a credname with
 ```bash
-creds update app-sa --type service --service-file /tmp/app-sa.json --assume
+creds replace app-sa --type service --service-file /tmp/app-sa.json --assume
+```
+
+## Implicit Delegation (Impersonation Chains)
+
+### Implicit Delegation Overview
+
+GCP's `generateAccessToken` API mints a short-lived access token for a target service account. If your credential has `iam.serviceAccounts.getAccessToken` on a target SA, you can generate a token for it and act with whatever permissions that SA holds. `roles/iam.serviceAccountTokenCreator` grants this permission.
+
+Where it gets interesting is **chained impersonation**: when you don't have direct `getAccessToken` on a high-value target but you have a path through intermediate SAs. Each intermediate SA in the path needs `iam.serviceAccounts.implicitDelegation` granted to the prior SA in the chain, and the last link still needs `getAccessToken` on the final target.
+
+```
+YOUR_SA  →  intermediate_1  →  ...  →  target_SA
+```
+
+gcpwn uses `google.auth.impersonated_credentials.Credentials` to execute chains automatically once they are stored on the active credential.
+
+### Implicit Delegation gcpwn Setup
+
+```bash
+# 1. Enumerate IAM data
+modules run enum_iam
+
+# 2. See what impersonation paths are reachable from your credential
+delegation list
+
+# 3a. Store the chain on the credential (session-wide — all modules run as the target SA)
+#     Last entry is the target; everything before it is an intermediate
+creds update CRED_NAME --delegates TARGET_SA_EMAIL                        # direct
+creds update CRED_NAME --delegates INTERMEDIATE_SA_EMAIL,TARGET_SA_EMAIL  # one hop
+
+# 3b. Or generate a one-off token interactively without storing the chain
+delegation routes --target TARGET_SA_EMAIL
+```
+
+### Implicit Delegation Commands
+
+| Flag / Command | Where | Purpose |
+| --- | --- | --- |
+| `creds update --delegates <SA,...>` | In-workspace | Stores the chain on the credential; all subsequent module calls run as the final SA |
+| `delegation list` | In-workspace | Show all reachable impersonation routes in the cached IAM graph |
+| `delegation routes [--target <SA>]` | In-workspace | Find routes to a target SA; prompts to generate a token at the end |
+| `delegation explore [--start <SA>] [-v]` | In-workspace | Step through hops interactively from a starting SA |
+
+### How Chains Work
+
+#### How `creds update --delegates` works
+
+`--delegates` takes a comma-separated list. The **last entry** is the `target_principal` — the SA whose token gcpwn mints. Everything before it is an intermediate delegate. Your loaded credential is the `source_credentials`.
+
+```bash
+# Direct — YOUR_SA → SA_C (SA_C is the target, no intermediates)
+creds update CRED_NAME --delegates SA_C_EMAIL
+
+# Chained — YOUR_SA → SA_B → SA_C (SA_B is the intermediate, SA_C is the target)
+creds update CRED_NAME --delegates SA_B_EMAIL,SA_C_EMAIL
+```
+
+When the chain is active, gcpwn confirms it at load time and all modules run as the final SA:
+
+```text
+[*] Implicit delegation active: your-sa@PROJECT_ID.iam.gserviceaccount.com → sa-b@PROJECT_ID.iam.gserviceaccount.com → sa-c@PROJECT_ID.iam.gserviceaccount.com
+```
+
+#### Discovering chains with `delegation`
+
+`delegation list`, `delegation routes`, and `delegation explore` all operate on the locally cached IAM graph — run `enum_iam` or `enum_all` first to populate it.
+
+```bash
+# All reachable impersonation routes
+delegation list
+
+# Routes to a specific target, then optionally generate a token
+delegation routes --target SA_C_EMAIL
+
+# Interactive hop-by-hop walk from a starting SA
+delegation explore --start YOUR_SA_EMAIL -v
+```
+
+`delegation routes` and `delegation explore` both prompt to generate a short-lived token at the end of the chosen route via `exploit_generate_access_token`.
+
+#### Clearing a stored chain
+
+```text
+creds update CRED_NAME --delegates ""
 ```
 
 ## Google Workspace (Domain-Wide Delegation)
 
-The Google Workspace enumeration modules (`enum_cloud_identity`, `enum_admin_roles`,
-`enum_org_units`, `enum_domains`, `enum_mobile_devices`, `enum_oauth_tokens`, and the
-once-only `enum_google_workspace` phase) call the Cloud Identity API
-(`cloudidentity.googleapis.com`) and the Admin SDK Directory API
-(`admin.googleapis.com`). These are **not** regular GCP project APIs, and this is the
-single most common point of confusion:
+### Google Workspace Overview
+
+The Google Workspace modules call two separate Google API families — neither is a GCP project API:
+
+- **Cloud Identity API** (`cloudidentity.googleapis.com`) — groups, group memberships
+- **Admin SDK Directory API** (`admin.googleapis.com`) — users, org units, roles, mobile devices, domains, OAuth tokens
 
 > **GCP credentials do not grant Google Workspace access.** A `cloud-platform`-scoped
-> ADC/OAuth token or a service-account key that works perfectly for GCP project APIs
-> still returns 403/404 against Directory/Cloud Identity. Workspace is a separate tenant
-> (an admin console at `admin.google.com`) with its own identities and OAuth scopes. You
-> need a principal that Workspace itself recognizes as an admin.
+> ADC/OAuth token or SA key that works perfectly for GCP project APIs still returns
+> 403/404 against these APIs. Workspace is a separate tenant with its own admin console
+> (`admin.google.com`), identities, and OAuth scopes.
 
-There is nothing to load differently at auth time — you still add creds with `adc`,
-`oauth2`, or `service-acc-key` as usual. What matters is *which principal* the creds
-resolve to, and Workspace supports two paths.
+**How OAuth scopes work here:** each Workspace API requires its own specific OAuth scope — `cloud-platform` does not cover any of them. gcpwn attaches the required scopes at client build time for each module. For a service account with DWD, those scopes must also be explicitly authorized in the Workspace Admin console. For a direct admin user credential, the scopes are requested when the credential is built.
 
-### Path 1 — Admin user credential (no extra flags)
+| Module | API | Scope required |
+| --- | --- | --- |
+| `enum_cloud_identity` | Cloud Identity | `cloud-identity.groups.readonly` |
+| `enum_admin_roles` | Admin SDK Directory | `admin.directory.rolemanagement.readonly` |
+| `enum_org_units` | Admin SDK Directory | `admin.directory.orgunit.readonly` |
+| `enum_domains` | Admin SDK Directory | `admin.directory.domain.readonly` |
+| `enum_mobile_devices` | Admin SDK Directory | `admin.directory.device.mobile.readonly` |
+| `enum_oauth_tokens` | Admin SDK Directory | `admin.directory.user.security` |
+| `enum_cloud_identity` (users) | Admin SDK Directory | `admin.directory.user.readonly`, `admin.directory.group.readonly`, `admin.directory.group.member.readonly` |
+| `enum_drive` | Drive API | `drive.readonly` |
 
-If the credential you loaded is a **user who is a Workspace admin** (an ADC/OAuth2
-credential for e.g. `admin@yourdomain.com`), the Workspace modules work directly. The
-required OAuth scopes (`cloud-identity.groups.readonly`,
-`admin.directory.user/group/group.member.readonly`) are attached automatically at client
-build time, and no impersonation/subject is used (user credentials have no `with_subject`,
-so the subject resolution is a no-op). Just run the Workspace modules.
+For DWD, authorize the SA's OAuth client ID for exactly the scopes you want — the scope list in the Admin console determines what the SA can access.
 
-No `gcloud` installed and no key file for that admin — just their email/password? Google
-has no password→token API, so mint an `authorized_user` token out-of-band (e.g. `gcloud
-auth application-default login` on a machine with a browser) and load it with `creds add
-<name> --type oauth2 --token-file token.json`; the result is a plain OAuth2 user credential
-that works exactly the same as ADC here.
+You still load credentials with `adc`, `oauth2`, or `service-acc-key` as usual. What
+matters is *which principal* the credential resolves to.
 
-### Path 2 — Service account + domain-wide delegation (DWD)
+### Google Workspace gcpwn Setup
 
-A service account cannot read Workspace on its own. It must:
-
-1. Have **domain-wide delegation** configured in the Workspace Admin console — its OAuth
-   client ID authorized for the Directory/Cloud Identity scopes above. This is done
-   **outside gcpwn**, once, by a Workspace super admin.
-2. **Impersonate an admin subject** at runtime. gcpwn performs the impersonation for you
-   via `credentials.with_subject(admin@domain)`; all you supply is the admin email.
-
-You still load the SA the normal way (`service-acc-key wsp-sa --service-file ...`). Then
-supply the admin subject to impersonate with the **`--impersonate <admin@domain>`** flag,
-which every Workspace module and the `enum_google_workspace` orchestrator accepts:
-
-```text
-# Load the delegated service account, then impersonate an admin subject
-(<PROJECT_ID>:wsp-sa)> modules run enum_cloud_identity --impersonate admin@yourdomain.com
-(<PROJECT_ID>:wsp-sa)> modules run enum_google_workspace --impersonate admin@yourdomain.com
+**Path 1 — Admin user credential:**
+```bash
+# Load an ADC/OAuth2 cred that IS a Workspace admin, then run modules directly
+adc CRED_NAME
+modules run enum_google_workspace --customer-id CUSTOMER_ID
 ```
 
-The admin subject can also live in a persistent config field, `workspace_admin_subject`,
-which the modules read when `--impersonate` is not passed. Note, however, that this key is
-**not currently settable through the interactive `configs set` command** (only
-`workspace_customer_id` is, see below) — in practice supply the subject with
-`--impersonate`. With no subject resolved and an SA credential, the modules run
-un-delegated and most Directory/Cloud Identity admin reads are denied (403/404). All
-Workspace modules degrade gracefully in that case rather than crashing.
-
-### Directory Customer ID (`directoryCustomerId`)
-
-The Cloud Identity and Directory calls are scoped to a Workspace tenant by its
-**Directory Customer ID** (`directoryCustomerId`, looks like `C0xxxxxxx`). gcpwn resolves
-it in this order:
-
-1. Explicit `--customer-id C...` on the module.
-2. The persistent `workspace_customer_id` config (`configs set workspace_customer_id C...`).
-3. Derived from the current GCP organization: Resource Manager `organizations.get` reads
-   the org's `directoryCustomerId`. You can point at a specific org with `--org-id <numeric>`;
-   otherwise gcpwn walks the cached project hierarchy to find the org.
-
-When step 3 succeeds it **auto-persists** the resolved customer ID into
-`workspace_customer_id` (via `configs set`), so later runs skip the `organizations.get`
-round-trip. If no customer ID can be resolved, the user-enumeration path is skipped with a
-notice.
-
-```text
-# Explicit customer ID for this run
-(<PROJECT_ID>:wsp-sa)> modules run enum_cloud_identity --customer-id C0xxxxxxx --impersonate admin@yourdomain.com
-
-# Persist the customer ID once (settable via configs), then just impersonate
-(<PROJECT_ID>:wsp-sa)> configs set workspace_customer_id C0xxxxxxx
-(<PROJECT_ID>:wsp-sa)> modules run enum_google_workspace --impersonate admin@yourdomain.com
-
-# Let gcpwn derive + auto-persist the customer ID from the GCP org
-(<PROJECT_ID>:wsp-sa)> modules run enum_cloud_identity --org-id 123456789012 --impersonate admin@yourdomain.com
+**Path 2 — Service account with domain-wide delegation (DWD):**
+```bash
+# Load the delegated SA, then impersonate an admin subject
+service-acc-key wsp-sa --service-file /tmp/wsp-sa.json
+modules run enum_google_workspace --customer-id CUSTOMER_ID --impersonate admin@YOUR_DOMAIN
 ```
 
-`enum_all` runs the normal GCP services plus a once-only Workspace phase; `enum_gcp`
-is GCP-only (skips Workspace); `enum_google_workspace` runs just the Workspace modules.
+### Google Workspace Module Flags
+
+| Flag | Required | Where | Purpose |
+| --- | --- | --- | --- |
+| `--impersonate <admin@domain>` | Path 2 only | Any Workspace module | Admin subject the SA impersonates via DWD |
+| `--customer-id <C0xxxxxxx>` | No (auto-resolved) | Any Workspace module | Directory tenant ID; auto-persisted after first resolution |
+| `--org-id <numeric>` | No | Any Workspace module | Force org lookup when auto-resolving customer ID |
+
+### Credential Paths
+
+#### Path 1 — Admin user credential
+
+If the loaded credential is a **user who is a Workspace admin**, the Workspace modules
+work directly. Required OAuth scopes are attached automatically at client build time. Just
+run the modules.
+
+#### Path 2 — Service account + domain-wide delegation
+
+A service account needs:
+
+1. **DWD configured** in the Workspace Admin console — its OAuth client ID authorized for
+   the Directory/Cloud Identity scopes. Done once outside gcpwn by a super admin.
+2. **Admin subject at runtime** — gcpwn calls `credentials.with_subject(admin@domain)`;
+   supply the admin email via `--impersonate`.
+
+```text
+(<PROJECT_ID>:wsp-sa)> modules run enum_cloud_identity --impersonate admin@YOUR_DOMAIN
+(<PROJECT_ID>:wsp-sa)> modules run enum_google_workspace --impersonate admin@YOUR_DOMAIN
+```
+
+All Workspace modules degrade gracefully (403/404 with a notice) when no subject is resolved.
+
+#### Directory Customer ID
+
+The Workspace tenant is scoped by its **Directory Customer ID** (`C0xxxxxxx`). gcpwn
+resolves it in order:
+
+1. Explicit `--customer-id C...` on the module
+2. Persistent `workspace_customer_id` config (`configs set workspace_customer_id C...`)
+3. Derived from the GCP org via `organizations.get` (auto-persisted on success)
+
+```text
+# Explicit for this run
+modules run enum_cloud_identity --customer-id CUSTOMER_ID --impersonate admin@YOUR_DOMAIN
+
+# Persist once, then just impersonate
+configs set workspace_customer_id CUSTOMER_ID
+modules run enum_google_workspace --impersonate admin@YOUR_DOMAIN
+```
+
+`enum_all` runs GCP services plus a once-only Workspace phase; `enum_gcp` skips Workspace;
+`enum_google_workspace` runs only the Workspace modules.
+
+## Add Credentials Post-Startup (`creds add`)
+
+> **`creds add` vs `creds replace` vs `creds update`**
+> - `creds add` — registers a *new* credential from scratch (ADC, OAuth2 token, or service account key).
+> - `creds replace` — swaps the underlying token or key material of an *existing* credential in place (same name, new source). Use when a token has expired or you have a new key for the same credential entry.
+> - `creds update` — modifies only metadata on an *existing* credential (email, project ID, delegation chain) without touching the token or key.
+
+`creds add` registers a new named credential in the current workspace. Use it any time during a session — at startup when prompted, or mid-session once you have a credential for a different project or identity.
+
+```bash
+# Add from Application Default Credentials (gcloud auth application-default login)
+creds add CRED_NAME --type adc --assume
+
+# Add from a saved ADC JSON file
+creds add CRED_NAME --type adc --filepath-to-adc /path/to/adc.json --assume
+
+# Add a short-lived OAuth2 access token
+creds add CRED_NAME --type oauth2 --token ya29.TOKEN... --assume
+
+# Add an OAuth2 authorized-user token.json (carries a refresh token; auto-renews)
+creds add CRED_NAME --type oauth2 --token-file /path/to/token.json --assume
+
+# Add a service account key file
+creds add CRED_NAME --type service --service-file /path/to/key.json --assume
+```
+
+## Replace Credentials Post-Startup (`creds replace`)
+
+> **`creds add` vs `creds replace` vs `creds update`**
+> - `creds add` — registers a *new* credential from scratch (ADC, OAuth2 token, or service account key).
+> - `creds replace` — swaps the underlying token or key material of an *existing* credential in place (same name, new source). Use when a token has expired or you have a new key for the same credential entry.
+> - `creds update` — modifies only metadata on an *existing* credential (email, project ID, delegation chain) without touching the token or key.
+
+`creds replace` takes the same flags as `creds add` but targets an already-stored credential name rather than creating a new entry.
+
+```text
+creds replace [<credname>] --type <adc|oauth2|service> [credential flags...] [--assume]
+```
+
+**Examples:**
+
+```bash
+# Replace an expired ADC credential in place
+creds replace CRED_NAME --type adc --assume
+
+# Replace an OAuth2 token after re-authenticating
+creds replace CRED_NAME --type oauth2 --token ya29.NEWTOKEN... --assume
+
+# Replace a service account key file
+creds replace CRED_NAME --type service --service-file /tmp/new-key.json --assume
+```
+
+## Update Credentials Post-Startup (`creds update`)
+
+`creds update` updates stored metadata on an existing credential without replacing the credential itself. Use it after startup — or after pressing Enter to skip credential loading — to configure project context, identity, or a delegation chain before running modules.
+
+```text
+creds update [<credname>] [--email <email>] [--project-id <id>] [--delegates <sa1@...,sa2@...>]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--email` | Override the stored identity email |
+| `--project-id` | Set or override the default project for this credential |
+| `--delegates` | Comma-separated SA emails forming an implicit delegation chain — see [Implicit Delegation](#implicit-delegation-impersonation-chains) |
+
+**Example — configure a credential immediately after loading:**
+
+```text
+# At startup, press Enter to enter the workspace without adding credentials
+# (or a credential was already loaded from a previous session)
+(Unknown:my-sa)> creds update my-sa --project-id PROJECT_ID
+(PROJECT_ID:my-sa)> creds update my-sa --delegates TARGET_SA_EMAIL
+[*] Implicit delegation active: my-sa@PROJECT_ID.iam.gserviceaccount.com → TARGET_SA_EMAIL
+(PROJECT_ID:my-sa)> modules run enum_iam
+```
 
 ## Auth Operational Notes
 
 - `creds info` prints current credential summary and discovered permission view.
 - `creds info --csv` exports flattened permission rows for review/filtering.
 - `creds tokeninfo` works for OAuth-style creds and is metadata enrichment only.
-- `creds set` updates stored email/project metadata for a credential context.
+- `creds update [<credname>] [--email] [--project-id] [--delegates]` — updates stored metadata without touching the credential itself; see [Update Credentials Post-Startup](#update-credentials-post-startup-creds-update).
 
 ## Common Auth Errors
 
@@ -812,7 +796,7 @@ is GCP-only (skips Workspace); `enum_google_workspace` runs just the Workspace m
 | `File ... does not exist` | ADC/service file path invalid | Verify path and re-run |
 | `ADC not setup` | No default ADC available | Run `gcloud auth application-default login` and `gcloud config project set <PROJECT_ID>` before starting gcpwn |
 | `Can't perform tokeninfo operations with a service account token` | `tokeninfo` used with service-account creds | Use `tokeninfo` for OAuth-style creds only |
-| Credential refresh errors | Expired/invalid refresh state | Your crednetials/token are expired. Re-authenticate and run `creds update` if you have a new token to replace your current expired session with |
+| Credential refresh errors | Expired/invalid refresh state | Your crednetials/token are expired. Re-authenticate and run `creds replace` if you have a new token to replace your current expired session with |
 
 ## Source References
 

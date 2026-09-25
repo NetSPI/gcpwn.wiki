@@ -40,7 +40,7 @@ pip install -r requirements.txt
 Optional extras:
 
 ```bash
-pip install prettytable==3.17.0
+pip install prettytable==3.18.0
 pip install xlsxwriter==3.2.9
 ```
 
@@ -107,8 +107,7 @@ chmod +x ./gcpwn
 
 Database location for this option:
 
-- Runtime path used by the binary (commonly in the directory where you execute it) under `databases/`
-- Example: `./databases/gcpwn.db`
+- `~/.gcpwn/databases/gcpwn.db` (same as the PyPI path — the binary cannot write next to itself)
 
 ### Option 4: Docker
 
@@ -160,8 +159,33 @@ gcloud config set project <PROJECT_ID>
 # Minimal first pass
 modules run enum_all
 
-# Common day-one run
+# Common day-one run: enumerate with IAM checks
+modules run enum_all --iam
+
+# Speed: probe enabled APIs first; skip services not enabled in this project
+modules run enum_all --iam --filter-enabled-services
+
+# Speed: run N services in parallel across projects (default is 1 = sequential)
+modules run enum_all --iam --parallel-services 4
+
+# Both speed flags together
+modules run enum_all --iam --filter-enabled-services --parallel-services 4
+
+# Download everything supported (bucket contents, secrets, function source, etc.)
 modules run enum_all --iam --download
+
+# Download lightweight metadata only (IAM policies, configs, small descriptors)
+modules run enum_all --iam --download metadata
+
+# Download a specific resource type only
+modules run enum_all --iam --download buckets
+
+# Download everything EXCEPT specific types (e.g. skip large bucket blobs)
+modules run enum_all --iam --download --dont-download buckets
+modules run enum_all --iam --download --dont-download buckets,secrets
+
+# Download everything but cap time per unit (seconds) to avoid getting stuck
+modules run enum_all --iam --download --download-timeout 120
 
 # Deeper pass (large Resource Manager permission sets)
 modules run enum_all --iam --all-permissions --download
@@ -208,15 +232,10 @@ Cloud Asset Inventory note:
   force-multiplier and fallback.
 
 Allowlist note:
-- If no allowlist flags are supplied, `enum_all` treats all discovered resources/projects as in scope.
-- Inline allowlist flags (`--project-allowlist`, `--folder-allowlist`, `--org-allowlist`) take literal IDs.
-- `--*-allowlist-file` flags take file paths (one ID per line).
-- `--parent-allowlist-folder*` and `--parent-allowlist-org*` constrain scope to descendants (any nested depth).
-- With both direct and parent allowlists, effective scope is their intersection. With parent-only allowlists, scope is all descendants under those parents.
-- If only one direct allowlist type is provided, other direct resource types are treated as out of scope unless also allowlisted.
-- With allowlists present, `enum_all` still runs baseline Resource Manager discovery, but non-Resource-Manager modules run only for projects inside the effective allowlist scope.
-- Exception: `enum_gcp_policy_bindings` still runs once at the end of `enum_all`.
-- `enum_gcp_policy_bindings` uses cached workspace resources, so resources enumerated in earlier runs (including outside the current allowlist) may still be included.
+- Omit all allowlist flags to run against every discovered resource. Supply any allowlist to restrict non-RM modules to only the in-scope projects.
+- Direct flags (`--project-allowlist`, `--folder-allowlist`, `--org-allowlist`) accept inline IDs; `--*-allowlist-file` variants accept a file (one ID per line).
+- `--parent-allowlist-folder*` / `--parent-allowlist-org*` scope to all descendants at any depth; combined with direct allowlists the effective scope is their intersection.
+- `enum_gcp_policy_bindings` always runs once at the end regardless of allowlists, and it operates on all cached resources — including any enumerated in prior runs outside the current scope.
 
 5. Analyze and export what was collected:
 
@@ -250,25 +269,14 @@ modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Ou
 `opengraph_<folder_name>.json`. Import that JSON into BloodHound CE to review
 privilege-escalation paths.
 
-Alternatively, build the graph directly from a Cloud Asset Inventory export FILE
-with no prior enumeration and no SQLite needed:
+Alternatively, build the graph directly from a Cloud Asset Inventory export file with no prior enumeration or SQLite needed:
 
 ```bash
-# 1. Export assets with gcloud (RESOURCE + IAM_POLICY) to a GCS object, then download it
-gcloud asset export \
-  --project <PROJECT_ID> \
-  --content-type resource \
-  --output-path "gs://<BUCKET>/assets.json"
-# (repeat with --content-type iam-policy, or use --content-type=resource and a second
-#  iam-policy export; gather the NDJSON export file(s) locally)
-
-# 2. Build the graph straight from the export file
-modules run process_og_gcpwn_data --cai-file ./assets.json --expand-inherited --out Bloodhound_Output
+# Export assets first (RESOURCE + IAM_POLICY) via gcloud asset export, then:
+modules run process_og_gcpwn_data --cai-file ./assets.ndjson --expand-inherited --out Bloodhound_Output
 ```
 
-`--cai-file` accepts NDJSON from `gcloud asset export` or a JSON array of assets.
-The generated graph is exported but NOT persisted to the workspace's OpenGraph
-tables, and it cannot be combined with `--use-existing-opengraph-db`.
+`--cai-file` accepts NDJSON from `gcloud asset export` or a JSON array of assets. The generated graph is exported but not persisted to the workspace and cannot be combined with `--use-existing-opengraph-db`.
 
 BloodHound CE installation/quickstart:
 https://bloodhound.specterops.io/get-started/quickstart/community-edition-quickstart

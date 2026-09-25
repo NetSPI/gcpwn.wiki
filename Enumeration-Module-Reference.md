@@ -2,7 +2,7 @@
 
 If you are new to GCPwn, read [Getting Started](Getting-Started) first.
 
-This page is the operator-facing catalog for all enumeration, orchestrator, and unauthenticated modules: what each module does and the custom flags it supports.
+This page is the operator-facing catalog for all enumeration, orchestrator, and unauthenticated modules: what each module does and the custom flags it supports. For the post-enumeration processing modules, see [Process Module Reference](Process-Module-Reference).
 
 ## Table of Contents
 
@@ -11,17 +11,18 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
   - [enum_gcp](#enum_gcp)
   - [enum_google_workspace](#enum_google_workspace)
   - [enum_gcp_policy_bindings](#enum_gcp_policy_bindings)
-  - [process_gcp_iam_bindings](#process_gcp_iam_bindings)
-  - [process_og_gcpwn_data](#process_og_gcpwn_data)
-  - [process_og_node_color_images](#process_og_node_color_images)
 - [Enumeration Modules](#enumeration-modules)
   - [enum_agentplatform](#enum_agentplatform)
+  - [enum_alloydb](#enum_alloydb)
   - [enum_apigateway](#enum_apigateway)
   - [enum_apikeys](#enum_apikeys)
   - [enum_appengine](#enum_appengine)
+  - [enum_app_integration_resources](#enum_app_integration_resources)
   - [enum_artifactregistry](#enum_artifactregistry)
+  - [enum_asset_inventory](#enum_asset_inventory)
   - [enum_batch](#enum_batch)
   - [enum_bigquery](#enum_bigquery)
+  - [enum_bigquerydatatransfer](#enum_bigquerydatatransfer)
   - [enum_bigtable](#enum_bigtable)
   - [enum_billing](#enum_billing)
   - [enum_cloudbuild](#enum_cloudbuild)
@@ -34,16 +35,26 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
   - [enum_cloudfunctions](#enum_cloudfunctions)
   - [enum_cloudrun](#enum_cloudrun)
   - [enum_cloudscheduler](#enum_cloudscheduler)
+  - [enum_cloudshell](#enum_cloudshell)
   - [enum_cloudsql](#enum_cloudsql)
   - [enum_cloudstorage](#enum_cloudstorage)
   - [enum_cloudtasks](#enum_cloudtasks)
   - [enum_cloudworkflows](#enum_cloudworkflows)
-  - [enum_dataflow](#enum_dataflow)
+  - [enum_dataflow_core](#enum_dataflow_core)
+  - [enum_dataflow_datapipelines](#enum_dataflow_datapipelines)
+  - [enum_dataform](#enum_dataform)
+  - [enum_datafusion_resources](#enum_datafusion_resources)
+  - [enum_dataplex](#enum_dataplex)
   - [enum_dataproc](#enum_dataproc)
+  - [enum_deploymentmanager](#enum_deploymentmanager)
   - [enum_eventarc](#enum_eventarc)
+  - [enum_firebase](#enum_firebase)
   - [enum_firestore](#enum_firestore)
   - [enum_gke](#enum_gke)
   - [enum_iam](#enum_iam)
+  - [enum_iap](#enum_iap)
+  - [enum_inframanager](#enum_inframanager)
+  - [enum_integration_connectors](#enum_integration_connectors)
   - [enum_kms](#enum_kms)
   - [enum_logging](#enum_logging)
   - [enum_memorystore](#enum_memorystore)
@@ -56,10 +67,10 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
   - [enum_serviceusage](#enum_serviceusage)
   - [enum_spanner](#enum_spanner)
   - [enum_storagetransfer](#enum_storagetransfer)
+  - [enum_tpu](#enum_tpu)
+  - [enum_vertex](#enum_vertex)
+  - [enum_vmmigration_resources](#enum_vmmigration_resources)
   - [enum_workstations](#enum_workstations)
-  - [enum_asset_inventory](#enum_asset_inventory)
-  - [enum_alloydb](#enum_alloydb)
-  - [enum_bigquerydatatransfer](#enum_bigquerydatatransfer)
 - [Workspace Enumeration Modules](#workspace-enumeration-modules)
   - [enum_cloud_identity](#enum_cloud_identity)
   - [enum_admin_roles](#enum_admin_roles)
@@ -67,6 +78,9 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
   - [enum_domains](#enum_domains)
   - [enum_mobile_devices](#enum_mobile_devices)
   - [enum_oauth_tokens](#enum_oauth_tokens)
+  - [enum_group_settings](#enum_group_settings)
+  - [enum_data_transfers](#enum_data_transfers)
+  - [enum_drive](#enum_drive)
 - [Unauthenticated Modules](#unauthenticated-modules)
   - [unauth_apikey_enum_all_scopes](#unauth_apikey_enum_all_scopes)
   - [unauth_apikey_gemini_exploit](#unauth_apikey_gemini_exploit)
@@ -79,7 +93,7 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
 <a id="enum_all"></a>
 ### `enum_all`
 
-- **Category:** `Processing`
+- **Category:** `Enumeration`
 - **Service Group:** `Everything`
 - **What It Does:**
   - Runs GCPwn's cross-service enumeration workflow from a single module.
@@ -123,7 +137,12 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
 | `--debug` | Enable debug logging. | `store_true` |
 | `--asset-inventory` | **Opt-in** Cloud Asset Inventory scan (also selectable as `--modules asset-inventory` / alias `cai`). Additive: a bare `enum_all` SKIPS it; adding it runs everything PLUS it. | `store_true` |
 
-> **Service selection moved to `--modules`.** There are no longer per-service `--cloud-storage` / `--gke` / … flags — an old flag now errors with *"unrecognized arguments"*. Select services with `--modules <tokens>` (comma/space separated), or omit it to run everything. Run `modules run enum_all --list-modules` for the full token list (each service's canonical token plus friendly aliases like `storage`/`gcs`, `iam`, `bq`, `compute`/`gce`, `secrets`, `rm`).
+Use `--modules` to pick which services to run (omit to run all). Tokens accept short aliases (`storage`, `iam`, `bq`, `gke`, `compute`, `secrets`, `rm`, …):
+
+```bash
+modules run enum_all --modules storage,iam gke   # run just these three
+modules run enum_all --list-modules              # print all available tokens
+```
 
 Scoped-dive behavior notes:
 
@@ -183,7 +202,7 @@ modules run enum_all --iam --asset-inventory
 modules run enum_gcp --iam
 
 # TLDR: Google Workspace tenant-scoped enumeration only
-modules run enum_google_workspace --impersonate admin@your-domain.com
+modules run enum_google_workspace --impersonate admin@WORKSPACE_NAME
 ```
 
 <a id="enum_gcp"></a>
@@ -226,13 +245,13 @@ tenant-scoped (not per-project), so run it once per workspace.
 
 ```bash
 # TLDR: Enumerate the Workspace tenant via domain-wide delegation
-modules run enum_google_workspace --impersonate admin@your-domain.com
+modules run enum_google_workspace --impersonate admin@WORKSPACE_NAME
 ```
 
 <a id="enum_gcp_policy_bindings"></a>
 ### `enum_gcp_policy_bindings`
 
-- **Category:** `Processing`
+- **Category:** `Enumeration`
 - **Service Group:** `Everything`
 - **What It Does:**
   - Collects IAM allow-policy bindings (`getIamPolicy`) across the discovered resource tree.
@@ -279,138 +298,7 @@ modules run enum_gcp_policy_bindings --ensure-tree --resource-manager --storage 
 modules run enum_gcp_policy_bindings --service-accounts --cloud-run --debug
 ```
 
-<a id="process_gcp_iam_bindings"></a>
-### `process_gcp_iam_bindings`
-
-- **Category:** `Process`
-- **Service Group:** `Everything`
-- **What It Does:**
-  - Processes enumerated IAM role/binding data for risky permission patterns.
-  - Supports both convenience and custom roles alongside predefined GCP roles.
-  - Exports findings to CSV or TXT formats.
-
-**Supported Flags**
-
-| Flag(s) | Description | Details |
-| --- | --- | --- |
-| `--force-refresh-bindings` | Re-enumerate IAM bindings before processing. | `store_true`; useful after new enumeration data |
-| `--csv` | Write CSV output report. | `store_true` |
-| `--txt` | Write TXT output report. | `store_true` |
-| `--output` | Output directory for report files. | optional path |
-| `--silent` | Suppress stdout summary output. | `store_true` |
-| `-v`, `--debug` | Enable verbose processing logs. | `store_true` |
-
-**Example Module Commands**
-
-```bash
-# TLDR: Process existing IAM bindings with default console output
-modules run process_gcp_iam_bindings
-
-# TLDR: Force refresh IAM bindings first, then export CSV report
-modules run process_gcp_iam_bindings --force-refresh-bindings --csv --output ./gcpwn_output/reports
-
-# TLDR: Produce TXT output quietly for file-only workflows
-modules run process_gcp_iam_bindings --txt --silent --output ./gcpwn_output/reports
-```
-
-<a id="process_og_gcpwn_data"></a>
-### `process_og_gcpwn_data`
-
-- **Category:** `Processing`
-- **Service Group:** `OpenGraph`
-- **What It Does:**
-  - Builds OpenGraph-oriented IAM/resource context from collected workspace data.
-  - Exports BloodHound-compatible GCP OpenGraph JSON.
-  - Can build the graph **directly from a Cloud Asset Inventory export file** (`--cai-file`) with no prior enumeration and no SQLite tables.
-
-**Supported Flags**
-
-| Flag(s) | Description | Details |
-| --- | --- | --- |
-| `-o`, `--out` | Output **directory** for OpenGraph JSON exports (files written as `opengraph_<folder_name>.json`). | optional dir path |
-| `--reset` | Delete existing OpenGraph rows for this workspace before rebuilding. | `store_true` |
-| `--use-existing-opengraph-db` | Skip the rebuild and re-export the existing `opengraph_nodes`/`opengraph_edges`. | `store_true`; cannot combine with `--cai-file` |
-| `--cai-file` | Build the graph directly from a Cloud Asset Inventory export FILE (NDJSON from `gcloud asset export`, or a JSON array of assets) INSTEAD of the SQLite tables. No prior enumeration needed; the generated graph is exported but **NOT persisted** to the workspace. | path to export file |
-| `--split-json-output` | Additionally write sectioned/chunked JSON files for easier BloodHound uploads. | `store_true` |
-| `--include-all` | Include generic IAM binding edges, not only collapsed dangerous built-in edges. Default mode collapses dangerous `CAN_*` into `ROLE_OWNER`/`ROLE_EDITOR`. | `store_true` |
-| `--expand-inherited` | Fan ancestor (org/folder) bindings DOWN to every descendant scope; each descendant binding node gets a `@<scope>#src:<source>` provenance suffix and its own dangerous edges. Without it, an ancestor binding stays attached to the ancestor only. | `store_true` |
-| `--cond-eval` | Conditional-evaluation pass-through mode. Conditioned bindings already get a `#cond:<hash>` node suffix and `conditional`/`condition_expr_raw`/`condition_hash` properties; this flag does **not** evaluate the CEL or narrow resources yet (output is identical on or off). | `store_true`; no-op filtering |
-| `--groups` | Run only the users/groups mapping step. | `store_true`; step selector |
-| `--iam-bindings` | Run only the IAM bindings graph step. | `store_true`; step selector |
-| `--inferred-permissions` | Run only the inferred credential-permissions graph step. | `store_true`; step selector |
-| `--resource-expansion` | Run only the resource expansion graph step. | `store_true`; step selector |
-| `-v`, `--debug` | Enable verbose graph-build logging. | `store_true` |
-
-**Example Module Commands**
-
-```bash
-# TLDR: Full OpenGraph build and export to a directory
-modules run process_og_gcpwn_data --reset --out ./gcpwn_output/opengraph
-
-# TLDR: Expand inherited IAM edges and include broader IAM edge set
-modules run process_og_gcpwn_data --expand-inherited --include-all --out ./gcpwn_output/opengraph
-
-# TLDR: Run only targeted graph stages
-modules run process_og_gcpwn_data --iam-bindings --resource-expansion --out ./gcpwn_output/opengraph
-
-# TLDR: Build the graph straight from a Cloud Asset Inventory export file (no enumeration / no DB)
-modules run process_og_gcpwn_data --cai-file ./cai_export.ndjson --out ./gcpwn_output/opengraph
-```
-
-<a id="process_og_node_color_images"></a>
-### `process_og_node_color_images`
-
-- **Category:** `Processing`
-- **Service Group:** `OpenGraph`
-- **What It Does:**
-  - Pushes OpenGraph/BloodHound custom node-type metadata to a BloodHound custom-node endpoint.
-  - Useful as a standalone styling step after graph generation.
-
-**Supported Flags**
-
-| Flag(s) | Description | Details |
-| --- | --- | --- |
-| `--push-custom-node-attributes-url` | BloodHound custom-node endpoint URL for node-attribute push. | default `http://127.0.0.1:8080/api/v2/custom-nodes` |
-| `--push-custom-node-attributes-token` | Bearer token used for custom-node push. | optional string token |
-| `--custom-node-auth-mode` | Auth mode for style sync (`bearer` or `signature`). | default `bearer` |
-| `--push-custom-node-attributes-token-id` | API token ID for signature auth mode. | optional string token ID |
-| `--push-custom-node-attributes-token-key` | API token key/secret for signature auth mode. | optional string token key |
-| `--prompt-custom-node-token` | Prompt for bearer token if none is supplied. | `store_true`; interactive |
-| `--prompt-custom-node-signature-creds` | Prompt for API token ID/key if none is supplied (signature mode). | `store_true`; interactive |
-
-**Example Module Commands**
-
-```bash
-# TLDR: Push custom node metadata directly
-modules run process_og_node_color_images \
-  --push-custom-node-attributes-url http://127.0.0.1:8080/api/v2/custom-nodes \
-  --push-custom-node-attributes-token <BLOODHOUND_BEARER_TOKEN>
-
-# TLDR: Signature auth direct flags
-modules run process_og_node_color_images \
-  --custom-node-auth-mode signature \
-  --push-custom-node-attributes-token-id <TOKEN_ID> \
-  --push-custom-node-attributes-token-key <TOKEN_KEY>
-```
-
-Interactive walkthrough example output:
-
-```text
-(None:None)> modules run process_og_node_color_images
-[*] No arguments supplied. Launching BloodHound custom-node sync setup.
-[*] BloodHound custom-node URL (press Enter to use default: http://127.0.0.1:8080/api/v2/custom-nodes):
-> Custom-node sync: choose auth mode
->> [1] Bearer JWT
->> [2] API key signature
-> [3] Exit
-> Choose an option: 2
-> Choose a saved BloodHound API token or enter a new one:
->> [1] Saved Token ID: <TOKEN_ID> (http://127.0.0.1:8080/api/v2/custom-nodes)
->> [2] Enter a new API token ID/key
-> [3] Exit
-> Choose an option: 1
-[*] custom-nodes sync complete: unchanged=46, updated=0, created=0
-```
+> Process modules (`process_gcp_iam_bindings`, `process_og_gcpwn_data`, `process_og_node_color_images`) have moved to [Process Module Reference](Process-Module-Reference).
 
 ## Enumeration Modules
 
@@ -440,6 +328,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_agentplatform --datasets --models --reasoning-engines --iam
   gcpwn --module enum_agentplatform --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --datasets --models --reasoning-engines --iam
+  ```
+
+#### `enum_alloydb`
+
+- **Service Group:** `AlloyDB`
+- **What It Does:** Enumerates AlloyDB clusters and their instances across locations. Offensive angle: inventories managed PostgreSQL-compatible clusters/instances (and their network/config metadata) for data-access reconnaissance.
+- **Key Flags:** Component selectors `--clusters` (manual-id `--cluster-ids`, `LOCATION/CLUSTER_ID`), `--instances` (manual-id `--instance-ids`, `LOCATION/CLUSTER_ID/INSTANCE_ID`); region/location scope `--all-regions` | `--regions-list us-central1` | `--regions-file`; `--get`; `--debug`. No `--iam` support. Run `modules run enum_alloydb -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_alloydb --clusters --instances --regions-list us-central1
+  gcpwn --module enum_alloydb --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --clusters --instances --regions-list us-central1
   ```
 
 #### `enum_apigateway`
@@ -475,6 +374,17 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_appengine --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --services --versions --instances --get
   ```
 
+#### `enum_app_integration_resources`
+
+- **Service Group:** `Application Integration`
+- **What It Does:** Enumerates Application Integration integrations across regions and flags any carrying a non-default `runAsServiceAccount` as privilege-escalation candidates (see `exploit_app_integration_as_sa`). `--versions` fetches version details per integration; `--download` writes the full version JSON to loot.
+- **Key Flags:** Component selector `--integrations` (default); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--versions` (fetch integration versions); `--download` (download full version JSON, implies `--versions`); `--get`; `--iam`. Run `modules run enum_app_integration_resources -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_app_integration_resources --integrations --all-regions --versions
+  gcpwn --module enum_app_integration_resources --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --integrations --all-regions --versions
+  ```
+
 #### `enum_artifactregistry`
 
 - **Service Group:** `Artifact Registry`
@@ -484,6 +394,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_artifactregistry --repositories --all-regions --iam --download all --threads 5
   gcpwn --module enum_artifactregistry --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --repositories --all-regions --iam --download all --threads 5
+  ```
+
+#### `enum_asset_inventory`
+
+- **Service Group:** `Cloud Asset Inventory`
+- **What It Does:** Runs a single Cloud Asset Inventory `list_assets` scan (RESOURCE + IAM_POLICY) over a project/folder/org scope and fans the results into the shared workspace tables (iam_allow_policies, abstract_tree_hierarchy, service accounts/keys/roles, compute instances, WIF pools/providers) — a force-multiplier that feeds OpenGraph and a fallback when per-service enum is denied but `cloudasset.*` is granted.
+- **Key Flags:** `--scope projects/<id>|folders/<id>|organizations/<id>` (default current project); `--asset-types compute.googleapis.com/Instance,...` comma-separated filter; `-v/--debug`. No component/region flags. Run `modules run enum_asset_inventory -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_asset_inventory --scope organizations/1234567890
+  gcpwn --module enum_asset_inventory --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --scope organizations/1234567890
   ```
 
 #### `enum_batch`
@@ -506,6 +427,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_bigquery --datasets --tables --iam --download table --download-limit 5
   gcpwn --module enum_bigquery --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --datasets --tables --iam --download table --download-limit 5
+  ```
+
+#### `enum_bigquerydatatransfer`
+
+- **Service Group:** `BigQuery Data Transfer`
+- **What It Does:** Enumerates BigQuery Data Transfer Service transfer configs (bigquery_datatransfer_v1), surfacing recon-rich metadata: `data_source_id` (what external data is pulled), `destination_dataset_id` (where it lands), `schedule`, and `owner_info.email` (as whom). Reveals cross-system data flows and the owning identity.
+- **Key Flags:** `--transfer-configs` (component selector), `--config-ids LOCATION/CONFIG_ID` (manual ids), region scope via `--all-regions | --regions-list us-central1 | --regions-file <path>`, `--get`. No `--iam` (the GAPIC client exposes no testIamPermissions). Run `modules run enum_bigquerydatatransfer -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_bigquerydatatransfer --transfer-configs --regions-list us-central1 --get
+  gcpwn --module enum_bigquerydatatransfer --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --transfer-configs --regions-list us-central1 --get
   ```
 
 #### `enum_bigtable`
@@ -611,7 +543,7 @@ Flags shared across most enumeration modules:
 
 - **Service Group:** `Cloud Functions`
 - **What It Does:** Enumerates Cloud Functions (v1/v2) across regions, capturing each function's runtime service account, HTTPS trigger URL, and state. `--download` pulls the deployed source bundle, `--external-curl` probes function URLs for anonymous invocation.
-- **Key Flags:** Component selector `--functions`; manual `--function-names` (with `--version 1|2`); region scope `--v1-regions` / `--v2-regions` / `--v1v2-regions` | `--regions-list` | `--regions-file`; `--get`; `--iam`; `--download` (source bundles, `--output` dir); `--external-curl`. Run `modules run enum_cloudfunctions -h` for full options.
+- **Key Flags:** Component selector `--functions`; manual `--function-names`; region scope `--v1-regions` / `--v2-regions` / `--v1v2-regions` | `--regions-list` | `--regions-file`; `--get`; `--iam`; `--download` (source bundles, `--output` dir); `--external-curl`. Run `modules run enum_cloudfunctions -h` for full options.
 - **Example:**
   ```bash
   modules run enum_cloudfunctions --functions --v1v2-regions --download --external-curl
@@ -638,6 +570,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_cloudscheduler --jobs --regions-list us-central1
   gcpwn --module enum_cloudscheduler --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --jobs --regions-list us-central1
+  ```
+
+#### `enum_cloudshell`
+
+- **Service Group:** `Cloud Shell`
+- **What It Does:** Fetches the caller's Cloud Shell environment metadata: state, Docker image, SSH public keys, and proxy/host info. Cloud Shell is per-user — service-account credentials typically return 404/403 (handled gracefully). Useful when operating as a human OAuth token to inventory persistent Cloud Shell state.
+- **Key Flags:** `--environment` (resource name to query, default: `users/me/environments/default`); `-v/--debug`. Run `modules run enum_cloudshell -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_cloudshell
+  gcpwn --module enum_cloudshell --workspace WORKSPACE_NAME --cred CRED_NAME --current-project
   ```
 
 #### `enum_cloudsql`
@@ -684,15 +627,59 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_cloudworkflows --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --workflows --regions-list us-central1
   ```
 
-#### `enum_dataflow`
+#### `enum_dataflow_core`
 
 - **Service Group:** `Dataflow`
-- **What It Does:** Enumerates Dataflow jobs per region, capturing each job's worker service account (`environment.service_account_email`) — the identity pipeline workers run as and an impersonation/priv-esc target — along with job type and current state.
-- **Key Flags:** `--jobs` component selector; region scope `--all-regions` | `--regions-list us-central1` | `--regions-file <file>`; `-v/--debug` (`supports_get=False`, `supports_iam=False`). Run `modules run enum_dataflow -h` for full options.
+- **What It Does:** Enumerates Dataflow jobs per region, capturing each job's worker service account (`environment.service_account_email`) — the identity pipeline workers run as and an impersonation/priv-esc target — along with job type and current state. Run standalone or via the `dataflow` token in `enum_all` (which also runs `enum_dataflow_datapipelines`).
+- **Key Flags:** `--jobs` component selector; region scope `--all-regions` | `--regions-list us-central1` | `--regions-file <file>`; `-v/--debug` (`supports_get=False`, `supports_iam=False`). Run `modules run enum_dataflow_core -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_dataflow --jobs --all-regions
-  gcpwn --module enum_dataflow --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --jobs --all-regions
+  modules run enum_dataflow_core --jobs --all-regions
+  gcpwn --module enum_dataflow_core --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --jobs --all-regions
+  ```
+
+#### `enum_dataflow_datapipelines`
+
+- **Service Group:** `Dataflow`
+- **What It Does:** Enumerates Cloud Data Pipelines (datapipelines.googleapis.com) — a managed scheduling layer that dispatches Dataflow jobs on a cron. Pipelines that specify a non-default `workerServiceAccount` are PE candidates: the dispatched Dataflow job runs as that SA. Run standalone or via the `dataflow` token in `enum_all` (which also runs `enum_dataflow_core`).
+- **Key Flags:** `--pipelines` component selector; region scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam` (TestIamPermissions on pipelines); `-v/--debug`. No `--get` support. Run `modules run enum_dataflow_datapipelines -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_dataflow_datapipelines --pipelines --all-regions --iam
+  gcpwn --module enum_dataflow_datapipelines --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --pipelines --all-regions --iam
+  ```
+
+#### `enum_dataform`
+
+- **Service Group:** `Dataform`
+- **What It Does:** Enumerates Dataform repositories, workspaces, and workflow configs per region. Each workflow config captures the `cron_schedule`, `release_config`, and Dataform compilation settings. Offensive angle: repositories expose SQL transformation logic and may contain embedded credentials; workflow configs reveal automation schedules.
+- **Key Flags:** Component selectors `--repositories` / `--workspaces` / `--workflow-configs`; region scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam` (repositories and workspaces); `--get`. Run `modules run enum_dataform -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_dataform --repositories --workspaces --all-regions --iam
+  gcpwn --module enum_dataform --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --repositories --workspaces --all-regions --iam
+  ```
+
+#### `enum_datafusion_resources`
+
+- **Service Group:** `Cloud Data Fusion`
+- **What It Does:** Enumerates Cloud Data Fusion (managed Apache Spark/Hadoop ETL) instances per region. Captures instance state, type, and API endpoint URI. No IAM support at the GAPIC level.
+- **Key Flags:** Component selector `--instances`; region scope `--all-regions` | `--regions-list` | `--regions-file`; `--get`. Run `modules run enum_datafusion_resources -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_datafusion_resources --instances --all-regions
+  gcpwn --module enum_datafusion_resources --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --instances --all-regions
+  ```
+
+#### `enum_dataplex`
+
+- **Service Group:** `Knowledge Catalog (formerly Dataplex)`
+- **What It Does:** Enumerates Knowledge Catalog lakes and tasks per region. Tasks capture the `service_account` they run as inside Dataproc Serverless — a key priv-esc target for `exploit_dataplex_as_sa`.
+- **Key Flags:** `--lakes` / `--tasks` component selectors; region scope `--all-regions` | `--regions-list us-central1,us-east4` | `--regions-file <file>`; `--get`; manual ids `--lake-ids LOCATION/LAKE_ID` / `--task-ids LOCATION/LAKE_ID/TASK_ID`. Run `modules run enum_dataplex -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_dataplex --lakes --tasks --all-regions
+  gcpwn --module enum_dataplex --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --lakes --tasks --all-regions
   ```
 
 #### `enum_dataproc`
@@ -706,6 +693,17 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_dataproc --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --clusters --batches --all-regions
   ```
 
+#### `enum_deploymentmanager`
+
+- **Service Group:** `Deployment Manager`
+- **What It Does:** Enumerates Cloud Deployment Manager deployments (project-scoped), capturing each deployment's name, state, manifest, and insert/update timestamps. `--download` writes each deployment's manifest YAML/Jinja2 template to disk for review — templates often contain SA references and resource configs.
+- **Key Flags:** Component selector `--deployments`; `--download` (save manifest YAML/Jinja2 template per deployment); `--get`. No `--iam` support. Run `modules run enum_deploymentmanager -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_deploymentmanager --deployments --download
+  gcpwn --module enum_deploymentmanager --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --deployments --download
+  ```
+
 #### `enum_eventarc`
 
 - **Service Group:** `Eventarc`
@@ -715,6 +713,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_eventarc --triggers --all-regions
   gcpwn --module enum_eventarc --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --triggers --all-regions
+  ```
+
+#### `enum_firebase`
+
+- **Service Group:** `Firebase App Hosting`
+- **What It Does:** Enumerates Firebase App Hosting backends per region. Captures each backend's state, service account, build config, and traffic split. Offensive angle: inventories Firebase-deployed workloads and their runtime identities.
+- **Key Flags:** Component selector `--backends`; location scope `--location <region>` (single region) | `--all-locations` (all known regions, default); `--iam` (TestIamPermissions); `--get`. Run `modules run enum_firebase -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_firebase --backends --all-locations
+  gcpwn --module enum_firebase --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --backends --all-locations
   ```
 
 #### `enum_firestore`
@@ -748,6 +757,39 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_iam --service-accounts --get --iam
   gcpwn --module enum_iam --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --service-accounts --get --iam
+  ```
+
+#### `enum_iap`
+
+- **Service Group:** `Identity-Aware Proxy`
+- **What It Does:** Finds GCE instances accessible via IAP TCP tunnel and flags those running non-default service accounts as IAP tunnel privilege-escalation candidates. Also checks for IAP-specific firewall rules (35.235.240.0/20 → tcp:22) at the project level.
+- **Key Flags:** Component selector `--instances`; `--zone <zone>` (restrict to a specific zone; default: all zones); `-v/--debug`. No `--iam` or `--get` support. Run `modules run enum_iap -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_iap --instances
+  gcpwn --module enum_iap --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --instances
+  ```
+
+#### `enum_inframanager`
+
+- **Service Group:** `Infrastructure Manager`
+- **What It Does:** Enumerates Infra Manager (Infrastructure Manager / `config.googleapis.com`) deployments across regions, recording each deployment's ID, location, service account, GCS source, and current state. Offensive angle: each deployment shows which SA the Terraform runner uses — a principal with `config.deployments.create` + `iam.serviceAccounts.actAs` can create a new deployment that runs attacker-controlled Terraform as that SA (see `exploit_inframanager_as_sa`).
+- **Key Flags:** Component selector `--deployments`; region scope `--all-regions` | `--regions-list us-central1` | `--regions-file`; `--get`; `--iam` (TestIamPermissions on deployments); `--debug`. Run `modules run enum_inframanager -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_inframanager --deployments --all-regions --iam
+  gcpwn --module enum_inframanager --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --deployments --all-regions --iam
+  ```
+
+#### `enum_integration_connectors`
+
+- **Service Group:** `Integration Connectors`
+- **What It Does:** Enumerates Integration Connector connections across regions, recording connector type, state, and the `serviceAccount` each connection runs as. `--download` fetches the full connection JSON per connection (including `authConfig`) for credential and config review. Offensive angle: connector service accounts can be impersonated if you have `iam.serviceAccounts.actAs`.
+- **Key Flags:** Component selector `--connections`; region scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam` (TestIamPermissions); `--download` (save full connection JSON per connection); `--get`. Run `modules run enum_integration_connectors -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_integration_connectors --connections --all-regions --iam
+  gcpwn --module enum_integration_connectors --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --connections --all-regions --iam
   ```
 
 #### `enum_kms`
@@ -831,7 +873,7 @@ Flags shared across most enumeration modules:
 
 - **Service Group:** `Secrets`
 - **What It Does:** Enumerates Secret Manager secrets and their versions, and can access/exfiltrate the actual secret payloads. Offensive angle: `--values`/`--download` calls AccessSecretVersion to read plaintext credentials, API keys, and other secrets, storing/downloading them locally.
-- **Key Flags:** Component selectors `--secrets`, `--versions` (versions auto-enable when values/download requested); `--values` (read secret payloads, sensitive); `--download` (write secret values to local files); `--iam` (TestIamPermissions on secrets and versions); `--get`; `--debug`; reserved `--version-range`. Run `modules run enum_secretsmanager -h` for full options.
+- **Key Flags:** Component selectors `--secrets`, `--versions` (versions auto-enable when values/download requested); `--values` (read secret payloads, sensitive); `--download` (write secret values to local files); `--iam` (TestIamPermissions on secrets and versions); `--get`. Run `modules run enum_secretsmanager -h` for full options.
 - **Example:**
   ```bash
   modules run enum_secretsmanager --secrets --values --download
@@ -875,11 +917,44 @@ Flags shared across most enumeration modules:
 
 - **Service Group:** `Storage Transfer`
 - **What It Does:** Enumerates Storage Transfer Service jobs for a project, capturing job configs and their latest operation. Offensive angle: transfer jobs expose source/sink data movement configurations (e.g. bucket-to-bucket copy paths) useful for data-exfiltration reconnaissance.
-- **Key Flags:** Component selector `--transfer-jobs` with manual-id arg `--transfer-job-ids` (short `my-job` or full `projects/PROJECT_ID/transferJobs/my-job`); `--get`; `--download` (reserved, not yet implemented); `--debug`. No `--iam` support. Run `modules run enum_storagetransfer -h` for full options.
+- **Key Flags:** Component selector `--transfer-jobs` with manual-id arg `--transfer-job-ids` (short `my-job` or full `projects/PROJECT_ID/transferJobs/my-job`); `--get`; `--debug`. No `--iam` support. Run `modules run enum_storagetransfer -h` for full options.
 - **Example:**
   ```bash
   modules run enum_storagetransfer --transfer-jobs --get
   gcpwn --module enum_storagetransfer --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --transfer-jobs --get
+  ```
+
+#### `enum_tpu`
+
+- **Service Group:** `Cloud TPU`
+- **What It Does:** Enumerates Cloud TPU nodes per zone/region, capturing each node's accelerator type, state, and the `serviceAccount` it runs as. `--download` saves startup-script metadata from each node to disk. Offensive angle: TPU node service accounts are an impersonation target via the IMDS accessible from within the node.
+- **Key Flags:** Component selector `--nodes`; region/zone scope `--all-regions` | `--regions-list` | `--regions-file`; `--download` (save startup-script metadata per node); `--get`. No `--iam` support. Run `modules run enum_tpu -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_tpu --nodes --all-regions
+  gcpwn --module enum_tpu --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --nodes --all-regions
+  ```
+
+#### `enum_vertex`
+
+- **Service Group:** `Vertex AI`
+- **What It Does:** Enumerates Vertex AI resource types per region: custom training jobs, pipeline jobs, deployment resource pools, supervised fine-tuning jobs, reasoning engines, prediction endpoints, and registered models. Offensive angle: custom/pipeline jobs run as a `serviceAccount` set at job creation — an impersonation target — and endpoints/models expose deployed ML artifacts.
+- **Key Flags:** Component selectors `--custom-jobs`, `--pipeline-jobs`, `--deployment-resource-pools`, `--tuning-jobs`, `--reasoning-engines`, `--endpoints`, `--models` (default: all); region scope `--region <region>` | `--all-regions` | `--regions-list`; no `--iam` or `--get` (unsupported at the GAPIC level for these resource types). Run `modules run enum_vertex -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_vertex --custom-jobs --pipeline-jobs --endpoints --all-regions
+  gcpwn --module enum_vertex --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --custom-jobs --pipeline-jobs --endpoints --all-regions
+  ```
+
+#### `enum_vmmigration_resources`
+
+- **Service Group:** `VM Migration`
+- **What It Does:** Enumerates VM Migration (Migrate to Virtual Machines) sources (VMware/AWS/Azure datacenter connections), migrating VMs under each source, migration groups, and target projects. Offensive angle: sources expose credentials for external datacenter access; migrating VMs show what workloads are in flight and their destination project.
+- **Key Flags:** Component selectors `--sources`, `--migrating-vms` (nested under sources), `--groups`, `--target-projects` (default: all); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--get`. No `--iam` support. Run `modules run enum_vmmigration_resources -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_vmmigration_resources --sources --migrating-vms --all-regions
+  gcpwn --module enum_vmmigration_resources --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --sources --migrating-vms --all-regions
   ```
 
 #### `enum_workstations`
@@ -893,42 +968,9 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_workstations --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --clusters --configs --workstations --all-regions --iam
   ```
 
-#### `enum_asset_inventory`
-
-- **Service Group:** `Cloud Asset Inventory`
-- **What It Does:** Runs a single Cloud Asset Inventory `list_assets` scan (RESOURCE + IAM_POLICY) over a project/folder/org scope and fans the results into the shared workspace tables (iam_allow_policies, abstract_tree_hierarchy, service accounts/keys/roles, compute instances, WIF pools/providers) — a force-multiplier that feeds OpenGraph and a fallback when per-service enum is denied but `cloudasset.*` is granted.
-- **Key Flags:** `--scope projects/<id>|folders/<id>|organizations/<id>` (default current project); `--asset-types compute.googleapis.com/Instance,...` comma-separated filter; `-v/--debug`. No component/region flags. Run `modules run enum_asset_inventory -h` for full options.
-- **Example:**
-  ```bash
-  modules run enum_asset_inventory --scope organizations/1234567890
-  gcpwn --module enum_asset_inventory --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --scope organizations/1234567890
-  ```
-
-#### `enum_alloydb`
-
-- **Service Group:** `AlloyDB`
-- **What It Does:** Enumerates AlloyDB clusters and their instances across locations. Offensive angle: inventories managed PostgreSQL-compatible clusters/instances (and their network/config metadata) for data-access reconnaissance.
-- **Key Flags:** Component selectors `--clusters` (manual-id `--cluster-ids`, `LOCATION/CLUSTER_ID`), `--instances` (manual-id `--instance-ids`, `LOCATION/CLUSTER_ID/INSTANCE_ID`); region/location scope `--all-regions` | `--regions-list us-central1` | `--regions-file`; `--get`; `--debug`. No `--iam` support. Run `modules run enum_alloydb -h` for full options.
-- **Example:**
-  ```bash
-  modules run enum_alloydb --clusters --instances --regions-list us-central1
-  gcpwn --module enum_alloydb --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --clusters --instances --regions-list us-central1
-  ```
-
-#### `enum_bigquerydatatransfer`
-
-- **Service Group:** `BigQuery Data Transfer`
-- **What It Does:** Enumerates BigQuery Data Transfer Service transfer configs (bigquery_datatransfer_v1), surfacing recon-rich metadata: `data_source_id` (what external data is pulled), `destination_dataset_id` (where it lands), `schedule`, and `owner_info.email` (as whom). Reveals cross-system data flows and the owning identity.
-- **Key Flags:** `--transfer-configs` (component selector), `--config-ids LOCATION/CONFIG_ID` (manual ids), region scope via `--all-regions | --regions-list us-central1 | --regions-file <path>`, `--get`. No `--iam` (the GAPIC client exposes no testIamPermissions). Run `modules run enum_bigquerydatatransfer -h` for full options.
-- **Example:**
-  ```bash
-  modules run enum_bigquerydatatransfer --transfer-configs --regions-list us-central1 --get
-  gcpwn --module enum_bigquerydatatransfer --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --transfer-configs --regions-list us-central1 --get
-  ```
-
 ## Workspace Enumeration Modules
 
-These run once (tenant-scoped). A service account needs **domain-wide delegation**; set the admin subject via the `workspace_admin_subject` config (`configs set workspace_admin_subject admin@your-domain.com`) or `--impersonate`.
+These run once (tenant-scoped). A service account needs **domain-wide delegation**; set the admin subject via the `workspace_admin_subject` config (`configs set workspace_admin_subject admin@WORKSPACE_NAME`) or `--impersonate`.
 
 #### `enum_cloud_identity`
 
@@ -948,8 +990,8 @@ These run once (tenant-scoped). A service account needs **domain-wide delegation
 - **Key Flags:** Component selectors `--roles`/`--assignments` (default: all), tenant scope `--customer-id C...`/`--org-id <numeric>`/`--directory-customer`, `--user-key <email|id>` (filter assignments to one user), `--page-size`, `--impersonate <admin@domain>` (SA domain-wide delegation), `--get`, `-v/--debug`. Run `modules run enum_admin_roles -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_admin_roles --roles --assignments --customer-id C0xxxxxxx --impersonate admin@example.com
-  gcpwn --module enum_admin_roles --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --roles --assignments --customer-id C0xxxxxxx --impersonate admin@example.com
+  modules run enum_admin_roles --roles --assignments --customer-id C0xxxxxxx --impersonate admin@WORKSPACE_NAME
+  gcpwn --module enum_admin_roles --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --roles --assignments --customer-id C0xxxxxxx --impersonate admin@WORKSPACE_NAME
   ```
 
 #### `enum_org_units`
@@ -959,8 +1001,8 @@ These run once (tenant-scoped). A service account needs **domain-wide delegation
 - **Key Flags:** `--customer-id C...` (Directory customer ID) or `--org-id <numeric>` to resolve it via Resource Manager; `--directory-customer` (API customer selector, default `my_customer`/resolved); `--type all|children`; `--impersonate admin@domain` (SA domain-wide delegation, or `configs set workspace_admin_subject`); `--get`; `-v/--debug`. Run `modules run enum_org_units -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_org_units --customer-id C0xxxxxxx --impersonate admin@acme.com
-  gcpwn --module enum_org_units --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --customer-id C0xxxxxxx --impersonate admin@acme.com
+  modules run enum_org_units --customer-id C0xxxxxxx --impersonate admin@WORKSPACE_NAME
+  gcpwn --module enum_org_units --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --customer-id C0xxxxxxx --impersonate admin@WORKSPACE_NAME
   ```
 
 #### `enum_domains`
@@ -970,8 +1012,8 @@ These run once (tenant-scoped). A service account needs **domain-wide delegation
 - **Key Flags:** `--customer-id C...` or `--org-id <numeric>` to resolve `directoryCustomerId` via Resource Manager; `--directory-customer` (default `my_customer`); `--impersonate admin@domain` (SA domain-wide delegation, or `configs set workspace_admin_subject`); `--get`; `-v/--debug`. Run `modules run enum_domains -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_domains --customer-id C0xxxxxxx --impersonate admin@acme.com
-  gcpwn --module enum_domains --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --customer-id C0xxxxxxx --impersonate admin@acme.com
+  modules run enum_domains --customer-id C0xxxxxxx --impersonate admin@WORKSPACE_NAME
+  gcpwn --module enum_domains --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --customer-id C0xxxxxxx --impersonate admin@WORKSPACE_NAME
   ```
 
 #### `enum_mobile_devices`
@@ -981,8 +1023,8 @@ These run once (tenant-scoped). A service account needs **domain-wide delegation
 - **Key Flags:** `--customer-id C...` (required, or `--org-id <numeric>` to resolve it); `--directory-customer` (API selector, default resolved/`my_customer`); `--page-size N`; `--projection FULL|BASIC`; `--order-by`; `--impersonate admin@domain` (SA domain-wide delegation); `--get`; `-v/--debug`. Run `modules run enum_mobile_devices -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_mobile_devices --customer-id C0xxxxxxx --projection FULL --impersonate admin@acme.com
-  gcpwn --module enum_mobile_devices --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --customer-id C0xxxxxxx --projection FULL --impersonate admin@acme.com
+  modules run enum_mobile_devices --customer-id C0xxxxxxx --projection FULL --impersonate admin@WORKSPACE_NAME
+  gcpwn --module enum_mobile_devices --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --customer-id C0xxxxxxx --projection FULL --impersonate admin@WORKSPACE_NAME
   ```
 
 #### `enum_oauth_tokens`
@@ -992,8 +1034,41 @@ These run once (tenant-scoped). A service account needs **domain-wide delegation
 - **Key Flags:** `--user-key user@domain` (single user; default is all cached `workspace_users`); `--customer-id C...` or `--org-id <numeric>`; `--impersonate admin@domain` (SA domain-wide delegation, or `configs set workspace_admin_subject`); `--get`; `-v/--debug`. Run `modules run enum_oauth_tokens -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_oauth_tokens --impersonate admin@acme.com
-  gcpwn --module enum_oauth_tokens --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --user-key victim@acme.com --impersonate admin@acme.com
+  modules run enum_oauth_tokens --impersonate admin@WORKSPACE_NAME
+  gcpwn --module enum_oauth_tokens --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --user-key victim@WORKSPACE_NAME --impersonate admin@WORKSPACE_NAME
+  ```
+
+#### `enum_group_settings`
+
+- **Service Group:** `Google Workspace`
+- **What It Does:** Enumerates Google Workspace group settings (posting/viewing permissions, membership controls, spam moderation) via the Google Groups Settings API for each discovered group. Surfaces groups with open join policies or external posting enabled. Requires Workspace admin creds or SA domain-wide delegation.
+- **Key Flags:** `--customer-id C...` or `--org-id <numeric>`; `--impersonate admin@domain` (SA domain-wide delegation); `--get`; `-v/--debug`. Run `modules run enum_group_settings -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_group_settings --customer-id C0xxxxxxx --impersonate admin@WORKSPACE_NAME
+  gcpwn --module enum_group_settings --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --impersonate admin@WORKSPACE_NAME
+  ```
+
+#### `enum_data_transfers`
+
+- **Service Group:** `Google Workspace`
+- **What It Does:** Enumerates Admin SDK Data Transfer jobs in a Workspace tenant, showing data-transfer applications, authorized attributes, and transfer status. Useful for understanding data movement between accounts during offboarding or migration workflows. Requires Workspace admin creds or SA domain-wide delegation.
+- **Key Flags:** `--customer-id C...` or `--org-id <numeric>`; `--impersonate admin@domain` (SA domain-wide delegation); `--get`; `-v/--debug`. Run `modules run enum_data_transfers -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_data_transfers --impersonate admin@WORKSPACE_NAME
+  gcpwn --module enum_data_transfers --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --impersonate admin@WORKSPACE_NAME
+  ```
+
+#### `enum_drive`
+
+- **Service Group:** `Google Workspace`
+- **What It Does:** Enumerates Google Drive files across all Workspace users (or a single `--user-key`). With `--download`, fetches file content. Surfaces publicly shared files, externally accessible content, and high-value data stored in Drive. Runs as part of `enum_all --download-google-drive`. Requires Workspace admin creds or SA domain-wide delegation.
+- **Key Flags:** `--all-users` (enumerate for all cached workspace users); `--user-key user@domain` (single user); `--download` (download file content); `--impersonate admin@domain` (SA domain-wide delegation); `--get`; `-v/--debug`. Run `modules run enum_drive -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_drive --all-users --impersonate admin@WORKSPACE_NAME
+  modules run enum_drive --all-users --download --impersonate admin@WORKSPACE_NAME
   ```
 
 ## Unauthenticated Modules

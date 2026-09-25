@@ -40,7 +40,7 @@ iambinding:roles/owner@projects/example-proj#src:<source-scope>#cond:<hash>
 ```
 
 ```bash
-modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
 Typical use cases:
@@ -58,7 +58,7 @@ you can see all bindings attached to `user:alice@example.com` even where the
 binding does not lead to privilege escalation.
 
 ```bash
-modules run process_og_gcpwn_data --include-all --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --include-all --reset --out Bloodhound_Output
 ```
 
 Typical use cases:
@@ -69,7 +69,7 @@ Typical use cases:
 ## Combined Mode
 
 ```bash
-modules run process_og_gcpwn_data --expand-inherited --include-all --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --include-all --reset --out Bloodhound_Output
 ```
 
 This is maximum coverage and maximum noise.

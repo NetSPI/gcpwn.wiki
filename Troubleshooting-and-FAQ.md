@@ -15,7 +15,7 @@ If installed via pip, confirm the Python environment and `PATH`.
 Install optional table dependency:
 
 ```bash
-pip install prettytable==3.17.0
+pip install prettytable==3.18.0
 ```
 
 Then:
@@ -37,13 +37,6 @@ Then rerun:
 ```bash
 data export excel
 ```
-
-## Why isn't there a Game Servers (or Cloud Life Sciences) module?
-
-Google **retired** both the Game Servers (`gameservices`) and Cloud Life Sciences APIs.
-Game Servers was enumerable during early development but has been **removed** — the API
-returns 404 and the client library no longer imports on Python 3.12+ — so there is no
-`enum_gameservers` module. These are dead upstream APIs, nothing to enumerate.
 
 ## Why doesn't `enum_all` run Cloud Asset Inventory?
 

@@ -17,6 +17,7 @@ TLDR module split:
 - [Build From a Cloud Asset Inventory Export File](#build-from-a-cloud-asset-inventory-export-file)
 - [OpenGraph Node Customize TLDR](#opengraph-node-customize-tldr)
 - [Core Flags](#core-flags)
+- [Edge Categories](#edge-categories)
 - [Step-Selective Flags](#step-selective-flags)
 - [Cross-Project Service Account Usage](#cross-project-service-account-usage)
 - [OpenGraph Reference Pages](#opengraph-reference-pages)
@@ -49,15 +50,15 @@ If Google Workspace data has been enumerated (the `workspace_*` tables populated
 
 - `workspace_users` rows become `GoogleUser` nodes.
 - `workspace_groups` rows become `GoogleGroup` nodes.
-- `group_memberships` rows become `member -[GOOGLE_MEMBER_OF]-> group` edges.
+- `group_memberships` rows become `member -[MemberOf]-> group` edges.
 
 Seeding Workspace principals first means IAM-derived principals merge into these richer user/group nodes instead of staying generic `GCPPrincipal` objects.
 
 A Workspace **super-admin** can impersonate, and reset the password of, any user in the tenant. When super-admin role data is present (`workspace_admin_roles` flagged super-admin + `workspace_role_assignments`), the stage emits, from each super-admin to every other Workspace user:
 
 ```text
-super-admin user -> CAN_IMPERSONATE   -> every other workspace user
-super-admin user -> CAN_RESET_PASSWORD -> every other workspace user
+super-admin user -> CanImpersonate   -> every other workspace user
+super-admin user -> CanResetPassword -> every other workspace user
 ```
 
 These two edges are **add-only**: with no super-admin role data enumerated they are a no-op, so graphs built before Workspace admin-role enumeration are byte-for-byte unchanged. They matter as an attack path because a super-admin can take over any Workspace user, and that user may in turn hold GCP IAM (`super-admin -> user -> GCP resource`). See the [OpenGraph - Node/Edge Tables](OpenGraph-Node-Edge-Tables) for the full identity/membership edge list.
@@ -66,7 +67,7 @@ Service-account principal sets are also expanded in resource expansion mode:
 
 ```text
 serviceAccount:<email>
-  -> GCP_PRINCIPAL_SET
+  -> MemberOfPrincipalSet
   -> principalSet://cloudresourcemanager.googleapis.com/projects/<PROJECT_NUMBER>/type/ServiceAccount
 ```
 
@@ -77,9 +78,9 @@ This expansion is a current-membership snapshot based on the discovered resource
 IAM Workload Identity Pools and Providers are also expanded in resource expansion mode:
 
 ```text
-project -> EXISTS_IN_PROJECT -> workload identity pool
-project -> EXISTS_IN_PROJECT -> workload identity provider
-workload identity provider -> WIF_PROVIDER_IN_POOL -> workload identity pool
+project -> ExistsInProject -> workload identity pool
+project -> ExistsInProject -> workload identity provider
+workload identity provider -> IdentityProviderInPool -> workload identity pool
 ```
 
 This is currently an inventory/topology layer. It helps blue teams see which pools and providers exist and how they are related before deeper federation-path logic is added.
@@ -88,42 +89,42 @@ If IAM bindings reference workload identity pool principals, OpenGraph also link
 
 ```text
 principal://.../subject/<value>
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 
 principalSet://.../group/<value>
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 
 principalSet://.../attribute.<name>/<value>
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 
 principalSet://.../*
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 
 principal://.../kubernetes.serviceaccount.uid/<uid>
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 
 principalSet://.../namespace/<namespace>
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 
 principalSet://.../kubernetes.cluster/https://container.googleapis.com/v1/projects/.../locations/.../clusters/...
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 
 serviceAccount:<project_id>.svc.id.goog[<namespace>/<ksa>]  (legacy GKE format)
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 ```
 
 Provider nodes are also enriched with attribute mappings and attribute conditions. If a provider has no attribute condition, OpenGraph emits a broad-trust source node such as `GitHubNoCondition` or `GitLabNoCondition`:
 
 ```text
-GitHubNoCondition -> GCP_FEDERATION_POSSIBLE -> workload identity provider
+GitHubNoCondition -> CanFederateWith -> workload identity provider
 ```
 
 Currently recognized provider/source kinds in the graph are:
@@ -189,7 +190,7 @@ enumeration. Get a CAI export three ways, then graph it:
 ## Main Command
 
 ```bash
-modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
 Example output:
@@ -207,7 +208,7 @@ Example output:
 [*] Pruned orphan implied-IAM-binding nodes (implied_bindings=2, nodes=2, edges=2).
 [*] Pruned isolated service-account nodes (service_accounts=43, nodes=43, edges=0).
 [*] OpenGraph generation complete. Nodes: 185 | Edges: 328
-[*] Saved graph JSON to Bloodhound_Output.json
+[*] Saved graph JSON to Bloodhound_Output/opengraph_Bloodhound_Output.json
 ```
 
 ## Build From a Cloud Asset Inventory Export File
@@ -303,6 +304,30 @@ Interactive walkthrough:
 | `--deny-policies` | Factor IAM v2 Deny Policies into the graph as a final filter — allow minus deny. Requires `enum_gcp_policy_bindings` to have collected deny policies |
 | `--exclude-service-agents` | Drop service agent nodes and their edges from the output before persistence |
 | `--cond-eval` | Conditional evaluation mode (currently pass-through behavior) |
+| `--edge-categories <CATEGORIES>` | Comma-separated edge categories to include from the edge rule file (default: `priv_escalation,sensitive_resource_access`). Pass `all` to include every category. See [Edge Categories](#edge-categories) |
+
+## Edge Categories
+
+GCPwn's attack-path rules live in `gcpwn/mappings/og_defined_edges.json` and are split into named categories. By default both `priv_escalation` and `sensitive_resource_access` are included. Additional categories are opt-in via `--edge-categories`.
+
+| Category | Default? | Description |
+| --- | --- | --- |
+| `priv_escalation` | **Yes** | Privilege-escalation edges: IAM modification, SA impersonation, compute/serverless/ML code-execution-as-SA paths, and similar attack techniques that can move laterally or gain higher privilege |
+| `sensitive_resource_access` | **Yes** | Direct data-access edges: currently `CAN_READ_SECRET_DATA` (requires `secretmanager.versions.access` on a secret resource). Useful for modeling data-exfiltration paths in Secret Manager-heavy environments |
+| `storage_read_access` | No (opt-in) | Cloud Storage read-access edges: `CAN_READ_STORAGE_OBJECT` (requires `storage.objects.get` on a bucket). Off by default due to noise in large environments |
+
+**Examples**
+
+```
+# Default — priv escalation + secret access (no flag needed)
+modules run process_og_gcpwn_data --expand-inherited --out Bloodhound_Output
+
+# Priv escalation only (drop secret access edges)
+modules run process_og_gcpwn_data --expand-inherited --edge-categories priv_escalation --out Bloodhound_Output
+
+# Every category (include storage read-access edges too)
+modules run process_og_gcpwn_data --expand-inherited --edge-categories all --out Bloodhound_Output
+```
 
 ## Step-Selective Flags
 
@@ -394,3 +419,4 @@ that would otherwise be hidden.
 - [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)
 - [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All)
 - [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
+- [OpenGraph - AI Agent Reference](OpenGraph-AI-Agent-Reference)

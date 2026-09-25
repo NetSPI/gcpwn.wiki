@@ -4,9 +4,9 @@ Table reference for the node and edge types emitted by GCPwn OpenGraph.
 
 Coverage note:
 
-- Some edge kinds are rule-driven from `og_privilege_escalation_paths.json`.
+- Some edge kinds are rule-driven from `og_defined_edges.json`.
 - Some node types are generated dynamically from resource types.
-- This page documents the families emitted by the pipeline stages (`stage_1_principals` -> `stage_5_allowlist_trim`) plus the built-in rule kinds. The `principal_type()` / `gcp_resource_node_type()` helpers in `core_helpers.py` decide identity/resource node kinds; the dangerous-rule edge kinds come from `og_privilege_escalation_paths.json` via `iam_bindings_shared_helpers.py`.
+- This page documents the families emitted by the pipeline stages (`stage_1_principals` -> `stage_5_allowlist_trim`) plus the built-in rule kinds. The `principal_type()` / `gcp_resource_node_type()` helpers in `core_helpers.py` decide identity/resource node kinds; the dangerous-rule edge kinds come from `og_defined_edges.json` via `iam_bindings_shared_helpers.py`.
 
 ## Table of Contents
 
@@ -81,17 +81,15 @@ Resource node kinds come from `gcp_resource_node_type()` (`RESOURCE_TOKEN_TO_NOD
 | --- | --- | --- |
 | `HAS_IAM_BINDING` | Principal contributes to a (single) binding node | IAM binding stage |
 | `HAS_COMBO_BINDING` | Principal contributes to a combo (`GCPIamMultiBinding`) node | IAM binding multi-permission stage |
-| `CONTRIBUTES_TO_COMBO` | A contributing simple binding feeds into a combo binding node | IAM binding multi-permission stage |
-| `HAS_IMPLIED_PERMISSIONS` | Principal contributes to an inferred/implied-permission binding node | inferred-permissions stage |
-| `POLICY_BINDINGS` | Generic binding-node -> target edge for non-dangerous bindings (mainly visible with `--include-all`) | IAM binding stage |
+| `HasImpliedPermissions` | Principal contributes to an inferred/implied-permission binding node | inferred-permissions stage |
 | `ROLE_OWNER` / `ROLE_EDITOR` | Collapsed high-signal role edges for `roles/owner` and `roles/editor` (collapse all matched dangerous rule edges for the same grant->target path) | IAM binding stage |
-| `EXISTS_IN_PROJECT` | Resource is modeled inside a project | resource expansion stage |
-| `EXECUTES_WITH` | Compute instance executes as its attached service account | resource expansion stage |
-| `GCP_SERVICE_ACCOUNT_KEY_FOR` | Service account key belongs to a service account | resource expansion stage |
-| `GCP_PRINCIPAL_SET` | Service account is a member of a Cloud Resource Manager service-account principal set | principal stage |
-| `WIF_PROVIDER_IN_POOL` | Workload Identity Provider belongs to a Workload Identity Pool | resource expansion stage |
-| `WIF_PRINCIPAL_IN_POOL` | WIF principal/principal set belongs to a workload identity pool | resource expansion stage |
-| `GCP_FEDERATION_POSSIBLE` | No-condition external identity source can federate into a provider | resource expansion stage |
+| `ExistsInProject` | Resource is modeled inside a project | resource expansion stage |
+| `RunsAs` | Resource (Compute instance, Cloud Run service/job, Cloud Function) runs as its attached service account | resource expansion stage |
+| `ServiceAccountKeyFor` | Service account key belongs to a service account | resource expansion stage |
+| `MemberOfPrincipalSet` | Service account is a member of a Cloud Resource Manager service-account principal set | principal stage |
+| `IdentityProviderInPool` | Workload Identity Provider belongs to a Workload Identity Pool | resource expansion stage |
+| `FederatedPrincipalInPool` | WIF principal/principal set belongs to a workload identity pool | resource expansion stage |
+| `CanFederateWith` | No-condition external identity source can federate into a provider | resource expansion stage |
 
 ## Identity / Membership Edges
 
@@ -99,19 +97,19 @@ Seeded in `stage_1_principals.py` from Workspace and IAM data:
 
 | Edge Type | Meaning | Triggered by |
 | --- | --- | --- |
-| `GOOGLE_MEMBER_OF` | Principal (`member`) is a member of a Google Group (`group_member`) | explicit `group_memberships` rows |
-| `DOMAIN_MEMBER_OF` | Principal maps into a `domain:<suffix>` node by email suffix | inferred only when the destination domain node already exists |
-| `CAN_IMPERSONATE` | A Workspace super-admin can impersonate any user in the tenant (super-admin -> every other user node) | requires enumerated `workspace_admin_roles` (super-admin) + `workspace_role_assignments`; no-op otherwise |
-| `CAN_RESET_PASSWORD` | A Workspace super-admin can reset the password of any user | same super-admin trigger as `CAN_IMPERSONATE` |
-| `DOMAIN_WIDE_DELEG` | A service account with domain-wide delegation can impersonate a Workspace user (SA -> every user in the tenant) | `workspace_delegations` (proven when a SA credential impersonates an admin); no-op otherwise |
-| `DELEGATES_INTO` | A domain-wide-delegation service account -> the `GoogleWorkspaceTenant` hub | same `workspace_delegations` trigger |
-| `WORKSPACE_MEMBER` | A Workspace user -> the `GoogleWorkspaceTenant` hub it belongs to | emitted alongside `DOMAIN_WIDE_DELEG` |
-| `CAN_JOIN` | A self-join-open group can be joined by the broadest allowed principal (`GCPAllUsers` for `ANYONE_CAN_JOIN`, `PrincipalsInOrg` for `ALL_IN_DOMAIN_CAN_JOIN`) -> group | `workspace_group_settings`; no-op otherwise |
-| `CAN_READ` | A public / anyone-with-link Drive file is readable by anyone (`GCPAllUsers` -> `GoogleDriveFile`) | `workspace_drive_files` (from `enum_drive`); no-op otherwise |
+| `MemberOf` | Principal (`member`) is a member of a Google Group (`group_member`) | explicit `group_memberships` rows |
+| `InDomain` | Principal maps into a `domain:<suffix>` node by email suffix | inferred only when the destination domain node already exists |
+| `CanImpersonate` | A Workspace super-admin can impersonate any user in the tenant (super-admin -> every other user node) | requires enumerated `workspace_admin_roles` (super-admin) + `workspace_role_assignments`; no-op otherwise |
+| `CanResetPassword` | A Workspace super-admin can reset the password of any user | same super-admin trigger as `CanImpersonate` |
+| `DomainWideDelegateTo` | A service account with domain-wide delegation can impersonate a Workspace user (SA -> every user in the tenant) | `workspace_delegations` (proven when a SA credential impersonates an admin); no-op otherwise |
+| `DelegatesInto` | A domain-wide-delegation service account -> the `GoogleWorkspaceTenant` hub | same `workspace_delegations` trigger |
+| `WorkspaceMember` | A Workspace user -> the `GoogleWorkspaceTenant` hub it belongs to | emitted alongside `DomainWideDelegateTo` |
+| `CanJoin` | A self-join-open group can be joined by the broadest allowed principal (`GCPAllUsers` for `ANYONE_CAN_JOIN`, `PrincipalsInOrg` for `ALL_IN_DOMAIN_CAN_JOIN`) -> group | `workspace_group_settings`; no-op otherwise |
+| `CanRead` | A public / anyone-with-link Drive file is readable by anyone (`GCPAllUsers` -> `GoogleDriveFile`) | `workspace_drive_files` (from `enum_drive`); no-op otherwise |
 
 Notes:
 
-- `CAN_IMPERSONATE` / `CAN_RESET_PASSWORD`, `DOMAIN_WIDE_DELEG` / `DELEGATES_INTO` / `WORKSPACE_MEMBER`, `CAN_JOIN`, and `CAN_READ` are all add-only and stay absent until their source Workspace data has been enumerated, so older graphs are byte-for-byte unchanged.
+- `CanImpersonate` / `CanResetPassword`, `DomainWideDelegateTo` / `DelegatesInto` / `WorkspaceMember`, `CanJoin`, and `CanRead` are all add-only and stay absent until their source Workspace data has been enumerated, so older graphs are byte-for-byte unchanged.
 - Convenience members (`projectOwner/Editor/Viewer`) are skipped as group-membership endpoints; they are already expanded to concrete principals upstream.
 
 ## Inferred Permission Edges
@@ -120,13 +118,13 @@ The inferred-permissions stage (`stage_3_inferred_permissions.py`) re-runs the d
 
 ```text
 principal
-  -> HAS_IMPLIED_PERMISSIONS
+  -> HasImpliedPermissions
   -> implied IAM binding node (role IMPLIED_PERMISSIONS@<scope>, kind GCPIamSimpleBinding)
-  -> INFERRED_<RULE_EDGE_TYPE>
+  -> INFERRED_<RULE_NAME>
   -> resource
 ```
 
-Every dangerous rule edge type has an `INFERRED_<EDGE>` counterpart minted by prefixing the original rule edge type with `INFERRED_`. Examples:
+Every dangerous rule edge kind has an `INFERRED_<RULE_NAME>` counterpart minted by prefixing the original rule name with `INFERRED_`. Examples:
 
 - `INFERRED_RESET_COMPUTE_STARTUP_SA`
 - `INFERRED_START_COMPUTE_STARTUP_SA`
@@ -147,15 +145,15 @@ Graph shape:
 
 ```text
 serviceAccount:<email>
-  -> GCP_PRINCIPAL_SET
+  -> MemberOfPrincipalSet
   -> principalSet://cloudresourcemanager.googleapis.com/.../type/ServiceAccount
 ```
 
 Interpretation note:
 
-- `GCP_PRINCIPAL_SET` only models principal-set membership, not permission grants by itself. The edge is emitted only when the principal set already appears in IAM members, and carries `membership_dynamic=true`.
+- `MemberOfPrincipalSet` only models principal-set membership, not permission grants by itself. The edge is emitted only when the principal set already appears in IAM members, and carries `membership_dynamic=true`.
 - Effective access still comes from the IAM binding path:
-  `serviceAccount:<email> -> GCP_PRINCIPAL_SET -> principalSet://... -> HAS_IAM_BINDING -> binding -> target resource`
+  `serviceAccount:<email> -> MemberOfPrincipalSet -> principalSet://... -> HAS_IAM_BINDING -> binding -> target resource`
 - So even when a folder/org principal set member is bound at project scope, the grant still applies to that bound project resource (not arbitrary resources in other projects).
 - Membership is dynamic with hierarchy changes. If a project moves into or out of a folder or organization, the service accounts included by that principal set change as well.
 
@@ -167,15 +165,15 @@ OpenGraph also expands cached IAM Workload Identity Federation resources into ex
 
 ```text
 project
-  -> EXISTS_IN_PROJECT
+  -> ExistsInProject
   -> workload identity pool
 
 project
-  -> EXISTS_IN_PROJECT
+  -> ExistsInProject
   -> workload identity provider
 
 workload identity provider
-  -> WIF_PROVIDER_IN_POOL
+  -> IdentityProviderInPool
   -> workload identity pool
 ```
 
@@ -200,7 +198,7 @@ Graph shape:
 
 ```text
 principal://... or principalSet://...
-  -> WIF_PRINCIPAL_IN_POOL
+  -> FederatedPrincipalInPool
   -> workload identity pool
 ```
 
@@ -225,12 +223,12 @@ Currently recognized `provider_source_kind` values in the graph:
 - `oidc`
 - `unknown`
 
-For providers that have no attribute condition, OpenGraph emits a broad-trust external-source warning node and a `GCP_FEDERATION_POSSIBLE` edge. The external-source node kind depends on the provider classification:
+For providers that have no attribute condition, OpenGraph emits a broad-trust external-source warning node and a `CanFederateWith` edge. The external-source node kind depends on the provider classification:
 
 ```text
 GitHubNoCondition / GitLabNoCondition / TerraformNoCondition / AWSNoCondition /
 AzureNoCondition / SAMLNoCondition / OIDCNoCondition / ProviderNoCondition
-  -> GCP_FEDERATION_POSSIBLE
+  -> CanFederateWith
   -> workload identity provider
 ```
 
@@ -257,27 +255,47 @@ Practical provider-classification note:
 
 ## Dangerous Rule Edges
 
-These edge kinds come from `gcpwn/mappings/og_privilege_escalation_paths.json`. Every dangerous edge hangs off a binding/combo node (`principal -[HAS_IAM_BINDING|HAS_COMBO_BINDING]-> binding-node -[dangerous edge]-> resource`), never directly off the principal.
+These edge kinds come from `gcpwn/mappings/og_defined_edges.json`. Every dangerous edge hangs off a binding/combo node (`principal -[HAS_IAM_BINDING|HAS_COMBO_BINDING]-> binding-node -[dangerous edge]-> resource`), never directly off the principal.
+
+The emitted edge kind equals the rule name (SCREAMING_SNAKE_CASE). No separate `edge_type` field exists in the rule definitions — the rule name is the edge kind.
 
 ### Default single-permission rule edges
 
-Each maps one IAM permission to a `binding-node -> target` edge:
+Each maps one IAM permission to a `binding-node -> target` edge.
 
-| Edge Type | Permission | Target |
+**priv_escalation category** (default):
+
+| Edge Kind | Permission | Target |
 | --- | --- | --- |
 | `CAN_MODIFY_PROJECT_IAM` | `resourcemanager.projects.setIamPolicy` | project |
 | `CAN_MODIFY_FOLDER_IAM` | `resourcemanager.folders.setIamPolicy` | folder |
 | `CAN_MODIFY_ORG_IAM` | `resourcemanager.organizations.setIamPolicy` | org |
 | `CAN_MODIFY_SA_IAM` | `iam.serviceAccounts.setIamPolicy` | service account |
 | `CAN_MODIFY_COMPUTE_INSTANCE_IAM` | `compute.instances.setIamPolicy` | compute instance |
-| `CAN_MODIFY_ClOUD_RUN_FUNCTION_IAM` | `cloudfunctions.functions.setIamPolicy` | cloud function |
+| `CAN_MODIFY_CLOUD_RUN_FUNCTION_IAM` | `cloudfunctions.functions.setIamPolicy` | cloud function |
 | `CAN_MODIFY_SECRET_MANAGER_SECRET_IAM` | `secretmanager.secrets.setIamPolicy` | secret |
 | `CAN_IMPERSONATE_SA` | `iam.serviceAccounts.implicitDelegation` | service account |
 | `CAN_CREATE_SA_ACCESS_TOKEN` | `iam.serviceAccounts.getAccessToken` | service account |
+| `CAN_SIGN_JWT_AS_SA` | `iam.serviceAccounts.signJwt` | service account |
+| `CAN_SIGN_BLOB_AS_SA` | `iam.serviceAccounts.signBlob` | service account |
+| `CAN_CREATE_SA_OIDC_TOKEN` *(include-all only)* | `iam.serviceAccounts.getOpenIdToken` | service account |
 | `CAN_CREATE_SA_KEY` | `iam.serviceAccountKeys.create` | service account |
+| `CAN_CREATE_SA_HMAC_KEY` *(include-all only)* | `storage.hmacKeys.create` | service account |
+| `CAN_CREATE_CLOUDBUILD_DEFAULT_IDENTITY` | `cloudbuild.builds.create` | Cloud Build default SA |
+
+Rules marked *(include-all only)* are gated behind `--include-all` and suppressed in default output.
+
+**sensitive_resource_access category** (default):
+
+| Edge Kind | Permission | Target |
+| --- | --- | --- |
 | `CAN_READ_SECRET_DATA` | `secretmanager.versions.access` | secret |
 
-> Note: the edge-type spelling `CAN_MODIFY_ClOUD_RUN_FUNCTION_IAM` (lowercase `l` in `ClOUD`) is taken verbatim from the mapping file; it is the actual emitted kind.
+**storage_read_access category** (opt-in):
+
+| Edge Kind | Permission | Target |
+| --- | --- | --- |
+| `CAN_READ_STORAGE_OBJECT` | `storage.objects.get` | bucket |
 
 ### Collapsed role edges
 
@@ -292,35 +310,72 @@ The collapsed edge keeps `dangerous_rule_names` / `dangerous_edge_types` propert
 
 ### Default multi-permission rule edges (combo targets)
 
-These are the `edge_to_target` kinds emitted from a combo node to the final target resource:
+These rules require permissions from multiple roles simultaneously. The graph path is:
 
-| Combo-target edge type | What it represents |
-| --- | --- |
-| `RESET_COMPUTE_STARTUP_SA` | rewrite startup-script metadata + reset a RUNNING instance, paired with `iam.serviceAccounts.actAs` -> execute as target SA |
-| `START_COMPUTE_STARTUP_SA` | rewrite startup-script metadata + start a STOPPED instance, paired with `actAs` -> execute as target SA |
-| `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | create + invoke a Cloud Function with an attached SA -> retrieve SA token |
-| `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | update + invoke a Cloud Function -> retrieve the existing/attached SA token |
-| `CREATE_CLOUDSCHEDULER_JOB_AS_SA` | create a Cloud Scheduler job with an attached SA via `actAs` -> execute as that SA |
+```
+principal -[HAS_COMBO_BINDING]-> GCPIamMultiBinding -[RULE_NAME]-> resource or GCPIamCapability -[RULE_NAME]-> target SA
+```
 
-### Capability-hop edges
+The `via` field in the rule determines the intermediate node type:
+- `via=resource`: the hop edge goes to a real resource node (e.g. Compute instance); the same rule name is used again as the terminal edge from the resource to the target SA.
+- `via=capability`: the hop edge goes to a synthetic `GCPIamCapability` node; the same rule name is used again as the terminal edge from the capability to the target SA.
 
-For combo rules with a `combo_hop`, the path runs `combo-node -(edge_from_subject)-> capability/resource node -(edge_to_target)-> target`. The `edge_from_subject` (hop) edge kinds are:
+Both the intermediate hop and the terminal edge use the rule name as the edge kind. No separate `edge_type` is defined in any current rule.
 
-| Hop edge type | Hop node mode | Combo it belongs to |
+| Edge Kind (= Rule Name) | Description | via |
 | --- | --- | --- |
-| `CAN_RESET_COMPUTE_WITH_STARTUP_SCRIPT` | resource | `RESET_COMPUTE_STARTUP_SA` |
-| `CAN_START_COMPUTE_WITH_STARTUP_SCRIPT` | resource | `START_COMPUTE_STARTUP_SA` |
-| `CAN_CREATE_DEPLOY_INVOKE_CLOUDFUNCTION` | capability (`GCPIamCapability`) | `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` |
-| `CAN_UPDATE_DEPLOY_INVOKE_CLOUDFUNCTION` | capability (`GCPIamCapability`) | `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` |
-| `CAN_CREATE_CLOUDSCHEDULER_JOB` | capability (`GCPIamCapability`) | `CREATE_CLOUDSCHEDULER_JOB_AS_SA` |
+| `RESET_COMPUTE_STARTUP_SA` | Inject startup script + reset RUNNING VM → execute as attached SA | resource |
+| `START_COMPUTE_STARTUP_SA` | Inject startup script + start STOPPED VM → execute as attached SA | resource |
+| `INJECT_SSH_KEY_PROJECT_METADATA` | Inject SSH key via project-level common instance metadata → SSH into any project VM | capability |
+| `IAP_TUNNEL_TO_VM_SA` | IAP-tunnel into RUNNING VM + steal SA token from metadata endpoint | resource |
+| `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Create + invoke Cloud Function with attached SA | capability |
+| `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Update + invoke existing Cloud Function → retrieve SA token | capability |
+| `CREATE_CLOUDSCHEDULER_JOB_AS_SA` | Create Cloud Scheduler job bound to target SA | capability |
+| `CREATE_CLOUDBUILD_AS_SA` | Submit Cloud Build build pinned to target SA | capability |
+| `CREATE_CLOUDRUN_SERVICE_AS_SA` | Deploy Cloud Run service bound to target SA | capability |
+| `UPDATE_CLOUDRUN_SERVICE_AS_SA` | Update existing Cloud Run service to attach target SA + invoke | capability |
+| `CREATE_CLOUDRUN_JOB_AS_SA` | Create Cloud Run job bound to target SA | capability |
+| `UPDATE_CLOUDRUN_JOB_AS_SA` | Update existing Cloud Run job to attach target SA + run | capability |
+| `CREATE_CLOUDRUN_WORKERPOOL_AS_SA` | Create Cloud Run worker pool bound to target SA | capability |
+| `CREATE_CLOUDTASKS_TASK_AS_SA` | Enqueue Cloud Tasks task that runs as target SA | capability |
+| `CREATE_CLOUDWORKFLOWS_EXECUTION_AS_SA` | Create Cloud Workflows execution as target SA | capability |
+| `CREATE_BATCH_JOB_AS_SA` | Submit Batch job bound to target SA | capability |
+| `CREATE_DATAPROC_BATCH_AS_SA` | Submit Dataproc Serverless batch bound to target SA | capability |
+| `CREATE_DATAPROC_WORKFLOW_TEMPLATE_AS_SA` | Instantiate Dataproc Workflow Template bound to target SA | capability |
+| `CREATE_DATAFLOW_JOB_AS_SA` | Launch Dataflow streaming/batch job bound to target SA | capability |
+| `CREATE_DATAFLOW_DATAPIPELINE_AS_SA` | Create + trigger Dataflow Data Pipeline bound to target SA | capability |
+| `CREATE_DATAPLEX_TASK_AS_SA` | Create Dataplex Spark task bound to target SA | capability |
+| `CREATE_VERTEX_CUSTOM_JOB_AS_SA` | Submit Vertex AI Custom Training job bound to target SA | capability |
+| `CREATE_VERTEX_PIPELINE_JOB_AS_SA` | Run Vertex AI Pipeline bound to target SA | capability |
+| `CREATE_VERTEX_REASONING_ENGINE_AS_SA` | Deploy Vertex AI Reasoning Engine bound to target SA | capability |
+| `CREATE_VERTEX_ENDPOINT_AS_SA` | Deploy model to Vertex AI Endpoint bound to target SA | capability |
+| `CREATE_APPENGINE_VERSION_AS_SA` | Deploy App Engine version bound to target SA | capability |
+| `UPDATE_APPENGINE_APPLICATION_AS_SA` | PATCH App Engine application-level service account field to swap in target SA | capability |
+| `CREATE_COMPOSER_ENV_AS_SA` | Create Cloud Composer environment with target SA attached | capability |
+| `CREATE_APP_INTEGRATION_AS_SA` | Create Application Integration workflow that runs as target SA | capability |
+| `CREATE_FIREBASE_BACKEND_AS_SA` | Create Firebase App Hosting backend bound to target SA | capability |
+| `CREATE_WORKBENCH_INSTANCE_AS_SA` | Create Vertex AI Workbench instance with target SA attached | capability |
+| `CREATE_NOTEBOOKS_EXECUTION_AS_SA` | Submit Notebooks execution bound to target SA | capability |
+| `CREATE_TPU_NODE_AS_SA` | Create TPU node with target SA attached | capability |
+| `CREATE_WORKSTATION_AS_SA` | Create Cloud Workstation with target SA in startup script | capability |
+| `CREATE_DATAFUSION_INSTANCE_AS_SA` | Create Cloud Data Fusion instance with target SA as Dataproc SA | capability |
+| `CREATE_CLOUDDEPLOY_RELEASE_AS_SA` | Create Cloud Deploy release that executes as target SA | capability |
+| `CREATE_DEPLOYMENTMANAGER_DEPLOYMENT_AS_SA` | Create Deployment Manager deployment that runs as target SA | capability |
+| `CREATE_INFRAMANAGER_DEPLOYMENT_AS_SA` | Create Infrastructure Manager deployment bound to target SA | capability |
+| `CREATE_VMMIGRATION_IMAGE_IMPORT_AS_SA` | Create VM Migration image import job bound to target SA | capability |
+| `CREATE_VMMIGRATION_MIGRATING_VM_AS_SA` | Create migrating VM resource bound to target SA | capability |
+| `CONFIGURE_WORKLOAD_IDENTITY_IMPERSONATION` | Create a WIF pool + provider configured to map an attacker-controlled external identity to the target SA | capability |
+| `CREATE_CLOUDBUILD_TRIGGER_AS_SA` | Create Cloud Build trigger that runs as target SA | capability |
+| `CREATE_APIGATEWAY_OIDC_AS_SA` | Create API Gateway with OIDC SA binding to target SA | capability |
+| `CREATE_CLOUDTASKS_TASK_ON_EXISTING_QUEUE_AS_SA` | Enqueue a task on an existing Cloud Tasks queue that runs as target SA | resource |
 
-These hop edge types (and the combo-target edge types) are in the no-collapse set, so a `roles/owner`/`roles/editor` grant that matches them is NOT collapsed away into `ROLE_OWNER`/`ROLE_EDITOR` and remains visible in the combo path.
+These combo rule edges are excluded from the `ROLE_OWNER`/`ROLE_EDITOR` collapse, so they remain visible even when the binding originates from `roles/owner` or `roles/editor`.
 
 For rule definitions and customization workflow, see [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).
 
 ## Conditions and Inheritance (effect on emitted nodes/edges)
 
-- **IAM conditions are pass-through.** A conditioned binding gets a deterministic node-id suffix `#cond:<10-hex-hash>` and carries `conditional=true`, `condition_expr_raw`, and `condition_hash`, but the CEL expression is not evaluated. The same expression always yields the same hash (dedup); distinct expressions yield distinct nodes. `--cond-eval` does not yet narrow resources, so output is identical with it on or off.
+- **IAM conditions are pass-through.** A conditioned binding gets a deterministic node-id suffix `#cond:<10-hex-hash>` and carries `conditional=true`, `condition_expr_raw`, and `condition_hash`, but the CEL expression is not evaluated. The same expression always yields the same hash (deduplication); distinct expressions yield distinct nodes. `--cond-eval` does not yet narrow resources, so output is identical with it on or off.
 - **Inheritance fan-out.** With `--expand-inherited`, an ancestor (org/folder) binding is fanned down to every descendant scope; each descendant binding node id gets a `@<scope>#src:<source>` provenance suffix and its own dangerous edges. Without it, the ancestor binding stays attached to the ancestor only. A binding that is both inherited and conditioned carries both suffixes: `...#src:<source>#cond:<hash>`.
 
 ## Get Exact Types from Your Run

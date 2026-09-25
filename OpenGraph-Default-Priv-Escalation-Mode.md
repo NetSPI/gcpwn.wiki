@@ -19,7 +19,7 @@ By default, OpenGraph focuses on high-signal escalation and abuse paths:
 
 This is the fastest mode for operator triage.
 
-Default dangerous-edge definitions come from `gcpwn/mappings/og_privilege_escalation_paths.json`.
+Default dangerous-edge definitions come from `gcpwn/mappings/og_defined_edges.json`.
 
 To modify those routes or add your own, see [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).
 
@@ -54,7 +54,9 @@ When this collapse happens, the emitted `ROLE_OWNER` edge includes collapsed-rul
 - `collapsed_role_name`
 - `collapsed_role_edge`
 
-### Single-permission rules
+### Single-permission rules (priv_escalation category)
+
+The edge kind emitted equals the rule name. Rules marked *(include-all only)* are suppressed unless `--include-all` is passed.
 
 | Edge Kind | Permission |
 | --- | --- |
@@ -63,22 +65,40 @@ When this collapse happens, the emitted `ROLE_OWNER` edge includes collapsed-rul
 | `CAN_MODIFY_ORG_IAM` | `resourcemanager.organizations.setIamPolicy` |
 | `CAN_MODIFY_SA_IAM` | `iam.serviceAccounts.setIamPolicy` |
 | `CAN_MODIFY_COMPUTE_INSTANCE_IAM` | `compute.instances.setIamPolicy` |
-| `CAN_MODIFY_ClOUD_RUN_FUNCTION_IAM` | `cloudfunctions.functions.setIamPolicy` |
+| `CAN_MODIFY_CLOUD_RUN_FUNCTION_IAM` | `cloudfunctions.functions.setIamPolicy` |
 | `CAN_MODIFY_SECRET_MANAGER_SECRET_IAM` | `secretmanager.secrets.setIamPolicy` |
 | `CAN_IMPERSONATE_SA` | `iam.serviceAccounts.implicitDelegation` |
 | `CAN_CREATE_SA_ACCESS_TOKEN` | `iam.serviceAccounts.getAccessToken` |
+| `CAN_SIGN_JWT_AS_SA` | `iam.serviceAccounts.signJwt` |
+| `CAN_SIGN_BLOB_AS_SA` | `iam.serviceAccounts.signBlob` |
+| `CAN_CREATE_SA_OIDC_TOKEN` *(include-all only)* | `iam.serviceAccounts.getOpenIdToken` |
 | `CAN_CREATE_SA_KEY` | `iam.serviceAccountKeys.create` |
-| `CAN_READ_SECRET_DATA` | `secretmanager.versions.access` |
+| `CAN_CREATE_SA_HMAC_KEY` *(include-all only)* | `storage.hmacKeys.create` |
+| `CAN_CREATE_CLOUDBUILD_DEFAULT_IDENTITY` | `cloudbuild.builds.create` |
 
-### Multi-permission rules
+`CAN_READ_SECRET_DATA` (`secretmanager.versions.access`) is a single-permission rule in the **`sensitive_resource_access`** category, which is also included by default. See [Edge Categories](OpenGraph-Overview-and-Usage#edge-categories).
+
+### Multi-permission rules (combo rules)
+
+Combo rules require permissions from multiple distinct IAM bindings (a resource-level capability plus `iam.serviceAccounts.actAs` on a target SA). The edge kind for every hop equals the rule name. The full set is listed in [OpenGraph - Node/Edge Tables](OpenGraph-Node-Edge-Tables#default-multi-permission-rule-edges-combo-targets).
+
+A representative subset:
 
 | Edge Kind | Summary |
 | --- | --- |
-| `RESET_COMPUTE_STARTUP_SA` | Startup script rewrite + reset path with `actAs` chaining |
-| `START_COMPUTE_STARTUP_SA` | Startup script rewrite + start path with `actAs` chaining |
-| `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Create/deploy/invoke Cloud Function path chained with `actAs` on target SA |
-| `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Update/deploy/invoke Cloud Function path chained with `actAs` on target SA |
-| `CREATE_CLOUDSCHEDULER_JOB_AS_SA` | Create Cloud Scheduler job path chained with `actAs` on target SA |
+| `RESET_COMPUTE_STARTUP_SA` | Inject startup script into a RUNNING VM + reset it to execute as the attached SA |
+| `START_COMPUTE_STARTUP_SA` | Inject startup script into a STOPPED VM + start it to execute as the attached SA |
+| `IAP_TUNNEL_TO_VM_SA` | IAP-tunnel into a RUNNING VM and steal the SA token from the metadata endpoint |
+| `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Create + invoke Cloud Function with attached SA |
+| `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Update + invoke existing Cloud Function to execute as SA |
+| `CREATE_CLOUDSCHEDULER_JOB_AS_SA` | Create Cloud Scheduler job bound to target SA |
+| `CREATE_CLOUDRUN_SERVICE_AS_SA` | Deploy Cloud Run service bound to target SA |
+| `CREATE_CLOUDRUN_JOB_AS_SA` | Create Cloud Run job bound to target SA |
+| `CREATE_BATCH_JOB_AS_SA` | Submit Batch job bound to target SA |
+| `CREATE_VERTEX_CUSTOM_JOB_AS_SA` | Submit Vertex AI Custom Training job bound to target SA |
+| `CONFIGURE_WORKLOAD_IDENTITY_IMPERSONATION` | Create WIF pool + provider to map an attacker-controlled external identity to the target SA |
+
+(45 total combo rules across all via types — see the full table in Node/Edge Tables.)
 
 ## Collapsed Role Edges
 

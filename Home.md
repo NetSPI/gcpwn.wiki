@@ -1,6 +1,6 @@
 # GCPwn Wiki
 
-GCPwn is a Google Cloud offensive security assessment framework for workspace-driven credential handling, service enumeration, artifact collection, and graph-based attack-path analysis. It covers 44 GCP services plus Google Workspace (Cloud Identity + Admin SDK Directory), with a Cloud Asset Inventory pipeline and a BloodHound OpenGraph generator.
+GCPwn is a Google Cloud offensive security assessment framework for workspace-driven credential handling, service enumeration, artifact collection, and graph-based attack-path analysis. It covers 56 GCP services plus Google Workspace (Cloud Identity + Admin SDK Directory), with a Cloud Asset Inventory pipeline and a BloodHound OpenGraph generator.
 
 ## Getting Started
 
@@ -8,9 +8,20 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 2. [Authentication Reference](Authentication-Reference)
 3. [Common Use Cases](Common-Use-Cases)
 4. [Workspace Instructions](Workspace-Instructions)
-5. [CLI Module Reference](CLI-Module-Reference)
-6. [Downloads to Disk](Downloads-to-Disk)
-7. [Data View/Export](Data-View-Export)
+
+## Module References & Flags
+
+- [CLI Module Reference](CLI-Module-Reference) — runner commands, runner flags, and high-value orchestrator modules
+- [Enumeration Module Reference](Enumeration-Module-Reference) — all `enum_*`, workspace, and unauthenticated modules
+- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_og_gcpwn_data`, `process_og_node_color_images`
+- [Exploit Module Reference](Exploit-Module-Reference) — all `exploit_*` modules with flag tables and examples
+- [Google Workspace Enumeration](Google-Workspace-Enumeration) — Workspace-specific module details
+
+## Downloads & Logging
+
+- [Downloads to Disk](Downloads-to-Disk)
+- [Data View/Export](Data-View-Export)
+- [Logging and Verbosity](Logging-and-Verbosity)
 
 ## IAM + OpenGraph Workflows
 
@@ -21,6 +32,7 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 - [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)
 - [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All)
 - [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
+- [OpenGraph - AI Agent Reference](OpenGraph-AI-Agent-Reference)
 
 ## Development and Operations
 
@@ -31,7 +43,7 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 
 Modules live under `gcpwn/modules/` in four top-level areas:
 
-- `gcp/` — 40+ per-service directories (one folder per GCP service) holding
+- `gcp/` — 56 per-service directories (one folder per GCP service) holding
   `enumeration`, `exploit`, and `unauthenticated` modules.
 - `workspace/` — Google Workspace modules split by API: `cloud_identity/`
   (Cloud Identity groups/memberships/users), `directory/` (Admin SDK Directory:

@@ -64,11 +64,19 @@ data export excel --out-file ./exports/gcpwn.xlsx
 data export csv --out-dir ./exports/csv
 ```
 
+Export a single table only:
+
+```bash
+data export excel --table iam_allow_policies
+data export csv --table cloudstorage_buckets --out-dir ./exports/csv
+```
+
 ## Wipe Service Data (Destructive)
 
 ```bash
 data wipe-service --yes
 data wipe-service --all-workspaces --yes
+data wipe-service --dry-run          # show what would be deleted without deleting
 ```
 
 Without `--yes`, GCPwn prompts for confirmation.

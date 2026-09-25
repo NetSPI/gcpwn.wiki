@@ -105,7 +105,13 @@ Run everything once:
 modules run enum_google_workspace
 ```
 
-`enum_google_workspace` prints an up‑front status line (`customer=..., impersonating=...`) and, if no tenant resolves, one actionable pointer instead of a wall of 403s. Or run modules individually:
+`enum_google_workspace` prints an up‑front status line (`customer=..., impersonating=...`) and a **resume token** (interrupt-safe — resume with `--resume <token>`). If no tenant resolves, it prints one actionable pointer instead of a wall of 403s. Google Drive is **opt-in** and off by default (per-user, can be large); add `--download-google-drive` to run `enum_drive --all-users --download` as an extra phase after the 8 directory enumerators:
+
+```
+modules run enum_google_workspace --download-google-drive   # enum all 8 modules + Drive for every cached user
+```
+
+Or run modules individually:
 
 | Module | Surfaces | Attack‑path value |
 | --- | --- | --- |

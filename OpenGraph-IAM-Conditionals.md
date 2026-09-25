@@ -61,7 +61,7 @@ for the `#src:` inheritance suffix.
 ## Usage
 
 ```bash
-modules run process_og_gcpwn_data --cond-eval --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --cond-eval --reset --out Bloodhound_Output
 ```
 
 Since output is identical with or without `--cond-eval` today, use it only when
