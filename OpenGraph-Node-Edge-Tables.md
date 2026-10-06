@@ -282,6 +282,17 @@ Each maps one IAM permission to a `binding-node -> target` edge.
 | `CAN_CREATE_SA_KEY` | `iam.serviceAccountKeys.create` | service account |
 | `CAN_CREATE_SA_HMAC_KEY` *(include-all only)* | `storage.hmacKeys.create` | service account |
 | `CAN_CREATE_CLOUDBUILD_DEFAULT_IDENTITY` | `cloudbuild.builds.create` | Cloud Build default SA |
+| `CAN_UPDATE_CLOUDBUILD_BUILD` | `cloudbuild.builds.update` | Cloud Build build |
+| `CAN_MODIFY_CLOUD_RUN_SERVICE_IAM` | `run.services.setIamPolicy` | Cloud Run service |
+| `CAN_MODIFY_CLOUD_RUN_JOB_IAM` | `run.jobs.setIamPolicy` | Cloud Run job |
+| `CAN_MODIFY_BUCKET_IAM` | `storage.buckets.setIamPolicy` | bucket |
+| `CAN_MODIFY_KMS_CRYPTOKEY_IAM` | `cloudkms.cryptoKeys.setIamPolicy` | KMS crypto key |
+| `CAN_CREATE_ACCESS_POLICY_BINDING_PROJECT` | `resourcemanager.projects.createPolicyBinding` | project |
+| `CAN_CREATE_ACCESS_POLICY_BINDING_FOLDER` | `resourcemanager.folders.createPolicyBinding` | folder |
+| `CAN_CREATE_ACCESS_POLICY_BINDING_ORG` | `resourcemanager.organizations.createPolicyBinding` | org |
+| `CAN_UPDATE_ACCESS_POLICY_BINDING_PROJECT` | `resourcemanager.projects.updatePolicyBinding` | project |
+| `CAN_UPDATE_ACCESS_POLICY_BINDING_FOLDER` | `resourcemanager.folders.updatePolicyBinding` | folder |
+| `CAN_UPDATE_ACCESS_POLICY_BINDING_ORG` | `resourcemanager.organizations.updatePolicyBinding` | org |
 
 Rules marked *(include-all only)* are gated behind `--include-all` and suppressed in default output.
 
@@ -290,6 +301,23 @@ Rules marked *(include-all only)* are gated behind `--include-all` and suppresse
 | Edge Kind | Permission | Target |
 | --- | --- | --- |
 | `CAN_READ_SECRET_DATA` | `secretmanager.versions.access` | secret |
+| `EXPORT_BQ_TABLE_TO_GCS` | `bigquery.tables.export` | BigQuery table |
+| `BQ_STORAGE_READ_API_EXFIL` | `bigquery.readsessions.create` | BigQuery table |
+| `DECRYPT_WITH_KMS_KEY` | `cloudkms.cryptoKeyVersions.useToDecrypt` | KMS crypto key version |
+| `SIGN_WITH_KMS_KEY` | `cloudkms.cryptoKeyVersions.useToSign` | KMS crypto key version |
+| `ACCESS_BACKUP_RESTORE_POINT` | `backupdr.restorePoint.access` | Backup DR restore point |
+| `GENERATE_ORACLE_AUTONOMOUS_DB_WALLET` | `oracledatabase.autonomousDatabases.generateWallet` | Oracle Autonomous DB |
+| `RESET_ALLOYDB_ADMIN_PASSWORD` | `alloydb.clusters.resetAdminPassword` | AlloyDB cluster |
+| `CONNECT_TO_CLOUD_SQL_DB` | `cloudsql.instances.connect` | Cloud SQL instance |
+| `CREATE_CLOUDSQL_SSL_CERT` | `cloudsql.sslCerts.create` | Cloud SQL instance |
+| `READ_DEVELOPERCONNECT_GIT_READ_TOKEN` | `developerconnect.gitRepositoryLinks.fetchReadToken` | git repo link |
+| `READ_DEVELOPERCONNECT_GIT_TOKEN` | `developerconnect.gitRepositoryLinks.fetchReadWriteToken` | git repo link |
+| `READ_WORKSTATION_ACCESS_TOKEN` | `workstations.workstations.use` | workstation |
+| `READ_VMWARE_NSX_CREDENTIALS` | `vmwareengine.privateClouds.showNsxCredentials` | VMware private cloud |
+| `READ_VMWARE_VCENTER_CREDENTIALS` | `vmwareengine.privateClouds.showVcenterCredentials` | VMware private cloud |
+| `READ_DATAFUSION_SECURE_KEY` | `datafusion.secureKeys.getSecret` | Data Fusion instance |
+| `MINT_DATAPROC_NODE_OAUTH_TOKEN` | `dataprocrm.nodes.mintOAuthToken` | Dataproc node |
+| `READ_API_KEY_STRING` | `apikeys.keys.getKeyString` | API key |
 
 **storage_read_access category** (opt-in):
 
@@ -368,6 +396,52 @@ Both the intermediate hop and the terminal edge use the rule name as the edge ki
 | `CREATE_CLOUDBUILD_TRIGGER_AS_SA` | Create Cloud Build trigger that runs as target SA | capability |
 | `CREATE_APIGATEWAY_OIDC_AS_SA` | Create API Gateway with OIDC SA binding to target SA | capability |
 | `CREATE_CLOUDTASKS_TASK_ON_EXISTING_QUEUE_AS_SA` | Enqueue a task on an existing Cloud Tasks queue that runs as target SA | resource |
+| `UPDATE_SCHEDULER_JOB_AS_SA` | Update existing Cloud Scheduler HTTP job's OIDC service account to target SA | resource |
+| `SSH_CLOUDRUN_JOB_AS_SA` | SSH into Cloud Run Job execution environment + steal SA token | resource |
+| `SSH_CLOUDRUN_WORKERPOOL_AS_SA` | SSH into Cloud Run Worker Pool instance + steal SA token | resource |
+| `CREATE_RUN_WORKERPOOL_AS_SA` | Create persistent Cloud Run Worker Pool bound to target SA | capability |
+| `CREATE_EVENTARC_TRIGGER_AS_SA` | Create Eventarc trigger with target SA as OIDC service account | capability |
+| `UPDATE_EVENTARC_TRIGGER_AS_SA` | Update existing Eventarc trigger to attach target SA | resource |
+| `CREATE_EVENTARC_PIPELINE_OAUTH2_AS_SA` | Create Eventarc pipeline with oauth_token_authentication.service_account_email=target SA | capability |
+| `UPDATE_COMPOSER_ENV_AS_SA` | ConfusedComposer: update Composer environment to swap in target SA | resource |
+| `EXEC_COMPOSER_ENV_AS_SA` | Execute arbitrary Airflow CLI command in Cloud Composer environment as target SA | resource |
+| `CREATE_VERTEX_TRAINING_PIPELINE_AS_SA` | Create Vertex AI Training Pipeline with custom container + steal SA token | capability |
+| `CREATE_VERTEX_NOTEBOOK_RUNTIME_AS_SA` | Create Colab Enterprise runtime configured to run as target SA | capability |
+| `CREATE_VERTEX_TUNING_JOB_AS_SA` | Create Vertex AI TuningJob with serviceAccount=target SA | capability |
+| `DEPLOY_VERTEX_ENDPOINT_CUSTOM_CONTAINER_AS_SA` | Create Vertex AI Endpoint + register custom prediction container running as target SA | capability |
+| `UPDATE_VERTEX_REASONINGENGINE_AS_SA` | PATCH existing Reasoning Engine spec.serviceAccount to target SA | resource |
+| `CREATE_VERTEX_NOTEBOOK_EXECUTION_AS_SA` | Create Vertex AI Workbench Notebook Execution (notebookExecutionJob) bound to target SA | capability |
+| `SWAP_COMPUTE_INSTANCE_SA` | Stop VM, swap its attached SA to target SA, restart it | resource |
+| `OS_ADMIN_LOGIN_COMPUTE_AS_SA` | SSH as root via OS Login + steal SA token from metadata service | resource |
+| `OS_LOGIN_COMPUTE_AS_SA` | SSH (non-root) via OS Login + access metadata SA token if VM has metadata server binding | resource |
+| `CREATE_COMPUTE_INSTANCE_AS_SA` | Create new Compute VM with target SA attached + startup script exfil | capability |
+| `ACCESS_VM_VIA_IAP_TUNNEL` | Use IAP TCP tunneling to SSH into existing GCE VM without external IP | resource |
+| `SET_SA_COMPUTE_STARTUP_SA` | Swap stopped instance's service account to target SA without modifying startup script | resource |
+| `UPDATE_CUSTOM_ROLE_ADD_PERMISSIONS` | Update existing custom IAM role (that source holds) to add escalating permissions | resource |
+| `CREATE_GKE_CLUSTER_AS_SA` | Create GKE cluster with high-privilege SA as node service account | capability |
+| `ESCALATE_GKE_RBAC_AS_SA` | Escalate K8s ClusterRole to include broader permissions than caller holds | resource |
+| `CREATE_GKE_CLUSTERROLEBINDING_AS_SA` | Create K8s ClusterRoleBinding granting cluster-admin to an entity controlled by the caller | resource |
+| `EXCHANGE_GKE_SA_TOKEN_VIA_WIF` | Create K8s ServiceAccount token; if SA has WIF binding, exchange for target SA GCP token | resource |
+| `EXEC_GKE_POD_AS_SA` | Attach to running container (stdin/stdout) to steal SA token | resource |
+| `IMPERSONATE_SYSTEM_MASTERS_GROUP` | container.clusters.impersonate enables kubectl --as=system:masters escalation | resource |
+| `CREATE_POD_STEAL_SA_TOKEN` | Create pod in GKE cluster namespace; pod runs on node's SA + exposes token | capability |
+| `CREATE_DATAPROC_CLUSTER_AS_SA` | Create Dataproc cluster with target SA as node service account | capability |
+| `CREATE_DATAPROC_SESSION_AS_SA` | Create Dataproc Interactive Session (Spark/Jupyter) bound to target SA | capability |
+| `CREATE_BQ_SPARK_PROCEDURE_AS_SA` | Create BigQuery Spark connection + run Spark stored procedure as the connection's managed SA | capability |
+| `DELEGATE_BQ_CONNECTION_AS_SA` | Use existing BigQuery Spark connection configured with target SA | resource |
+| `CREATE_BQ_DATATRANSFER_CONFIG_AS_SA` | Create BigQuery Data Transfer Service scheduled query running as target SA | capability |
+| `CREATE_WORKSTATION_CONFIG_AS_SA` | Create Cloud Workstations WorkstationConfig with target SA in host config | capability |
+| `CREATE_INFRA_MANAGER_DEPLOYMENT_AS_SA` | Infrastructure Manager deployment with serviceAccount=target SA | capability |
+| `CREATE_VM_MIGRATION_IMAGE_IMPORT_AS_SA` | VM Migration Image Import with serviceAccount=target SA | capability |
+| `CALL_API_AS_SA_VIA_INTEGRATION` | Create + deploy + invoke Application Integration workflow configured with target SA | capability |
+| `EXECUTE_APP_INTEGRATION_AS_SA` | Create Application Integration version with runAsServiceAccount=target SA | capability |
+| `CREATE_RESOURCE_VIA_FLEET_GATEWAY` | POST to create K8s resources through GKE Connect Gateway REST API | resource |
+| `MODIFY_FLEET_CLUSTER_RESOURCE_PUT` | PUT (create/replace) any K8s resource on fleet-enrolled cluster through Connect Gateway | resource |
+| `MODIFY_FLEET_CLUSTER_RESOURCE_PATCH` | PATCH any existing K8s resource on fleet-enrolled cluster through Connect Gateway | resource |
+| `CREATE_APIGEE_PROXY_AS_SA` | Deploy Apigee API proxy with ?serviceAccount=target SA query parameter | capability |
+| `CREATE_DATAFORM_WORKFLOW_AS_SA` | Create Dataform repository + SQL workflow configured to run as target SA | capability |
+| `CREATE_HYPERCOMPUTE_CLUSTER_AS_SA` | Create HyperCompute Cluster (Slurm HPC) with SlurmNodeSet.serviceAccount=target SA | capability |
+| `CREATE_RBE_WORKER_POOL_AS_SA` | Create Remote Build Execution worker pool with target SA as worker SA | capability |
 
 These combo rule edges are excluded from the `ROLE_OWNER`/`ROLE_EDITOR` collapse, so they remain visible even when the binding originates from `roles/owner` or `roles/editor`.
 

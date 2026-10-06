@@ -1,6 +1,6 @@
 # GCPwn Wiki
 
-GCPwn is a Google Cloud offensive security assessment framework for workspace-driven credential handling, service enumeration, artifact collection, and graph-based attack-path analysis. It covers 56 GCP services plus Google Workspace (Cloud Identity + Admin SDK Directory), with a Cloud Asset Inventory pipeline and a BloodHound OpenGraph generator.
+GCPwn is a Google Cloud offensive security assessment framework for workspace-driven credential handling, service enumeration, artifact collection, and graph-based attack-path analysis. It covers 67 GCP services plus Google Workspace (Cloud Identity + Admin SDK Directory), with a Cloud Asset Inventory pipeline and a BloodHound OpenGraph generator.
 
 ## Getting Started
 
@@ -13,7 +13,7 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 
 - [CLI Module Reference](CLI-Module-Reference) — runner commands, runner flags, and high-value orchestrator modules
 - [Enumeration Module Reference](Enumeration-Module-Reference) — all `enum_*`, workspace, and unauthenticated modules
-- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_og_gcpwn_data`, `process_og_node_color_images`
+- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_og_gcpwn_data`, `process_og_node_color_images`, `process_og_attack_paths`
 - [Exploit Module Reference](Exploit-Module-Reference) — all `exploit_*` modules with flag tables and examples
 - [Google Workspace Enumeration](Google-Workspace-Enumeration) — Workspace-specific module details
 
@@ -43,7 +43,7 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 
 Modules live under `gcpwn/modules/` in four top-level areas:
 
-- `gcp/` — 56 per-service directories (one folder per GCP service) holding
+- `gcp/` — 67 per-service directories (one folder per GCP service) holding
   `enumeration`, `exploit`, and `unauthenticated` modules.
 - `workspace/` — Google Workspace modules split by API: `cloud_identity/`
   (Cloud Identity groups/memberships/users), `directory/` (Admin SDK Directory:
@@ -54,7 +54,8 @@ Modules live under `gcpwn/modules/` in four top-level areas:
   `enum_google_workspace`, `enum_gcp_policy_bindings`, `exploit_gcp_setiampolicy`,
   `process_gcp_iam_bindings`.
 - `opengraph/` — the BloodHound OpenGraph generator
-  (`process_og_gcpwn_data`, `process_og_node_color_images`).
+  (`process_og_gcpwn_data`, `process_og_node_color_images`), plus text-based attack-path
+  analysis when the BloodHound UI is too slow or the graph too large (`process_og_attack_paths`).
 
 These are Python namespace packages. Dotted module paths follow the folder
 layout, e.g. `gcpwn.modules.gcp.<service>.enumeration.enum_<service>`. The

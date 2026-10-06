@@ -16,24 +16,33 @@ Use this page to add custom privilege-escalation or resource-access rules to GCP
 
 | File | Purpose |
 | --- | --- |
-| `gcpwn/mappings/og_defined_edges.json` | Rule definitions (add rules under a category key) |
+| `gcpwn/mappings/og_defined_edges.json` | Rule definitions (add rules under a **category → subcategory** key) |
 | `gcpwn/mappings/og_permission_to_roles_map.json` | Permission-to-role map — must include every permission your rules use |
 
 If a required permission is missing from `og_permission_to_roles_map.json`, the rule is silently skipped.
 
 ## Rule File Format
 
-`og_defined_edges.json` has a `_schema` key (documentation only) plus category keys:
+`og_defined_edges.json` has a `_schema` key (documentation only) plus category keys. **Each category uses a three-level structure: `category → subcategory → rule_name`.** The subcategory groups rules by the GCP service they target (e.g. `iam`, `compute`, `gke`).
 
-```
+```json
 {
   "_schema": { ... },
-  "priv_escalation": { "RULE_NAME": { ... }, ... },
-  "sensitive_resource_access": { "RULE_NAME": { ... }, ... },
-  "storage_read_access": { "RULE_NAME": { ... }, ... },
+  "priv_escalation": {
+    "iam": { "CAN_IMPERSONATE_SA": { ... }, "CAN_CREATE_SA_ACCESS_TOKEN": { ... } },
+    "compute": { "RESET_COMPUTE_STARTUP_SA": { ... }, ... },
+    "YOUR_SUBCATEGORY": { "YOUR_RULE_NAME": { ... } }
+  },
+  "sensitive_resource_access": {
+    "secretmanager": { "CAN_READ_SECRET_DATA": { ... } },
+    "YOUR_SUBCATEGORY": { "YOUR_RULE_NAME": { ... } }
+  },
+  "storage_read_access": { ... },
   "collapsed_role_edges": { ... }
 }
 ```
+
+> **Important:** rules must be added under a subcategory object inside the category — not directly under the category key. A rule placed directly under `priv_escalation` (without a subcategory) will be silently ignored by the pipeline.
 
 Add your rules under `priv_escalation` (SA identity assumption, IAM modification, code-execution paths) or `sensitive_resource_access` (data-read paths such as secrets). The pipeline loads both `priv_escalation` and `sensitive_resource_access` by default; use `--edge-categories priv_escalation,sensitive_resource_access,storage_read_access` or `--edge-categories all` to include `storage_read_access` too.
 
@@ -180,7 +189,7 @@ Use these in `on` (single-permission rules and `requires` entries):
 
 ## Validation Workflow
 
-1. Add your rule under the appropriate category in `og_defined_edges.json`.
+1. Add your rule under the appropriate **subcategory** inside the category in `og_defined_edges.json` (e.g. `priv_escalation → yourservice → RULE_NAME`). Creating a new subcategory key is fine; the pipeline picks up any subcategory under the category.
 2. Ensure every permission in the rule exists in `og_permission_to_roles_map.json`.
 3. Rebuild OpenGraph:
 

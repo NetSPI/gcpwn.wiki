@@ -98,7 +98,7 @@ A representative subset:
 | `CREATE_VERTEX_CUSTOM_JOB_AS_SA` | Submit Vertex AI Custom Training job bound to target SA |
 | `CONFIGURE_WORKLOAD_IDENTITY_IMPERSONATION` | Create WIF pool + provider to map an attacker-controlled external identity to the target SA |
 
-(45 total combo rules across all via types — see the full table in Node/Edge Tables.)
+(90 total combo rules across all via types — see the full table in Node/Edge Tables.)
 
 ## Collapsed Role Edges
 

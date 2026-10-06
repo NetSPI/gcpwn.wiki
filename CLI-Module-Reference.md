@@ -5,7 +5,7 @@ If you are new to GCPwn, read [Getting Started](Getting-Started) first.
 This page covers the `modules` REPL commands and the shared runner flags that apply across most modules. For the full per-module flag reference, see:
 
 - [Enumeration Module Reference](Enumeration-Module-Reference) — all `enum_*`, workspace, and unauthenticated modules
-- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_og_gcpwn_data`, `process_og_node_color_images`
+- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_og_gcpwn_data`, `process_og_node_color_images`, `process_og_attack_paths`
 - [Exploit Module Reference](Exploit-Module-Reference) — all `exploit_*` modules with flag tables, required permissions, and examples
 
 ## Runner Commands
@@ -22,9 +22,9 @@ modules run <module_name> -h          # show module-specific help
 
 | Category | Count |
 | --- | ---: |
-| Enumeration | 72 |
-| Exploit | 46 |
-| Process | 3 |
+| Enumeration | 81 |
+| Exploit | 49 |
+| Process | 4 |
 | Unauthenticated | 5 |
 
 ## Runner Flags

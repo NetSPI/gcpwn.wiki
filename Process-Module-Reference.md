@@ -2,7 +2,7 @@
 
 If you are new to GCPwn, read [Getting Started](Getting-Started) first.
 
-This page covers the three `process_*` modules — post-enumeration processing that transforms collected data into reports and BloodHound OpenGraph output. Run these after enumeration, not during it.
+This page covers the four `process_*` modules — post-enumeration processing that transforms collected data into reports, BloodHound OpenGraph output, and text-based attack-path analysis. Run these after enumeration, not during it.
 
 For the full per-module flag reference for enumeration modules, see [Enumeration Module Reference](Enumeration-Module-Reference).
 
@@ -11,6 +11,7 @@ For the full per-module flag reference for enumeration modules, see [Enumeration
 - [process_gcp_iam_bindings](#user-content-process_gcp_iam_bindings)
 - [process_og_gcpwn_data](#user-content-process_og_gcpwn_data)
 - [process_og_node_color_images](#user-content-process_og_node_color_images)
+- [process_og_attack_paths](#user-content-process_og_attack_paths)
 
 ---
 
@@ -150,3 +151,131 @@ Interactive walkthrough example output:
 > Choose an option: 1
 [*] custom-nodes sync complete: unchanged=46, updated=0, created=0
 ```
+
+---
+
+<a id="process_og_attack_paths"></a>
+### `process_og_attack_paths`
+
+- **Category:** `Processing`
+- **Service Group:** `OpenGraph`
+- **Requires credentials:** No — it reads an exported JSON file, so it runs offline against a graph collected earlier (or handed to you by someone else).
+- **What It Does:**
+  - Answers BloodHound pathfinding questions as **text**, PMapper-style, for when the BloodHound UI is too slow or the graph JSON is too large to load.
+  - Consumes the JSON that [`process_og_gcpwn_data`](#user-content-process_og_gcpwn_data) already emits. It never rebuilds or mutates the graph, so the BloodHound output contract is untouched.
+  - Reports **who can reach** a privileged role, a service account, or a resource — ordered **shortest path first**.
+  - Prints the graph's generation settings up front (inheritance expanded? conditional bindings? cross-project actAs?) inferred from the graph's own contents.
+
+**Generate the graph first**
+
+Always build with `--reset` so you are analysing only fresh data, not a graph merged into stale rows:
+
+```bash
+modules run process_og_gcpwn_data --reset --expand-inherited -o ./OUTPUT_DIR
+```
+
+**Supported Flags**
+
+| Flag(s) | Description | Details |
+| --- | --- | --- |
+| `--graph-json` | Exported OpenGraph JSON file, **or** a directory of `--split-json-output` parts. | required; a directory merges every part and skips the split manifest |
+| `--to-role` | Target a role, e.g. `roles/owner`. | repeatable / comma-separated; matches full name or short name |
+| `--to-sa` | Target service accounts matching a substring. | repeatable |
+| `--to-kind` | Target every node of a kind, e.g. `GCPBucket`, `GCPSecret`. | repeatable |
+| `--to-node` | Target an exact node id. | repeatable |
+| `--at-scope` | Restrict targets to a scope subtree, e.g. `projects/PROJECT_ID`, `folders/FOLDER_ID`, `organizations/ORG_ID`. | optional |
+| `--from` | Only start paths at principals matching a substring. | repeatable; default is every principal |
+| `--all-paths` | Enumerate **every** path, not just the shortest per principal. | `store_true`; slower, budgeted |
+| `--max-depth` | Max hops to follow. | default `12` (shortest mode) / `8` (`--all-paths`) |
+| `--max-paths` | Cap on paths shown; also the detail cap in the default mode. | default `250` |
+| `--max-expansions` | Search budget for `--all-paths`. | default `400000` |
+| `--include-containment` | Also follow `ExistsInProject` (project → contained resource). | `store_true`; greatly increases path counts |
+| `--exclude-service-agents` | Skip Google-managed service agents as path sources. | `store_true`; cuts a lot of expected-by-design noise |
+| `--summary` | Print only the per-target rollup, no individual paths. | `store_true`; the right first call on a big org |
+| `--compact` | One line per path instead of an indented hop list. | `store_true` |
+| `--json` | Emit machine-readable JSON instead of text. | `store_true`; includes both collapsed hops and `raw_nodes` |
+| `--list-targets` | List the nodes the target selector matched, then exit. | `store_true` |
+| `--stats` | Print graph configuration and edge-kind histogram, then exit. | `store_true` |
+| `--output` | Write the report to a file instead of stdout. | optional path |
+| `-v`, `--debug` | Verbose output. | `store_true` |
+
+**Example Module Commands**
+
+```bash
+# TLDR: Default question -- who can reach roles/owner or roles/editor anywhere
+modules run process_og_attack_paths --graph-json ./OUTPUT_DIR/opengraph_OUTPUT_DIR.json
+
+# TLDR: Start here on a large org -- per-target rollup only, no individual paths
+modules run process_og_attack_paths --graph-json ./OUTPUT_DIR/opengraph_OUTPUT_DIR.json --summary
+
+# TLDR: Who can take over this specific service account
+modules run process_og_attack_paths --graph-json ./GRAPH.json --to-sa SA_EMAIL
+
+# TLDR: Owner paths scoped to one project, ignoring Google service-agent noise
+modules run process_og_attack_paths --graph-json ./GRAPH.json \
+  --to-role roles/owner --at-scope projects/PROJECT_ID --exclude-service-agents
+
+# TLDR: Every path (not just shortest) from one principal, one line each
+modules run process_og_attack_paths --graph-json ./GRAPH.json \
+  --from PRINCIPAL_SUBSTRING --all-paths --compact
+
+# TLDR: Who can reach secrets, following project containment
+modules run process_og_attack_paths --graph-json ./GRAPH.json \
+  --to-kind GCPSecret --include-containment
+
+# TLDR: Machine-readable output for your own tooling
+modules run process_og_attack_paths --graph-json ./GRAPH.json --json --output ./paths.json
+
+# TLDR: Explore the graph before querying it
+modules run process_og_attack_paths --graph-json ./GRAPH.json --stats
+modules run process_og_attack_paths --graph-json ./GRAPH.json --to-role roles/owner --list-targets
+
+# TLDR: A split-JSON export -- point at the directory, not a file
+modules run process_og_attack_paths --graph-json ./OUTPUT_DIR/split_json/
+```
+
+**How to read the output**
+
+The report opens with the graph's configuration, then a target rollup, then the paths:
+
+```text
+GRAPH CONFIGURATION
+  Nodes / Edges                : 489 / 2251
+  Inheritance Expanded         : True
+  Conditional Bindings Present : False
+  Deny Policies Present        : False
+  Cross-Project ActAs Observed : False
+  Containment Traversal        : False  (ExistsInProject not followed)
+  Principals                   : 88  (42 Google service agent(s))
+
+------------------------------------------------------------------------------
+ TARGET SUMMARY
+------------------------------------------------------------------------------
+ Shortest  Principals   Paths  Target
+        1          27      27  roles/owner on folders/FOLDER_ID (FOLDER_NAME)
+        1          11      11  roles/editor on projects/PROJECT_NUMBER (PROJECT_NAME)
+
+------------------------------------------------------------------------------
+ TARGET  roles/owner on projects/PROJECT_NUMBER (PROJECT_NAME)
+------------------------------------------------------------------------------
+ 6 principal(s) can reach this via 6 path(s); shortest = 1 hop(s)
+
+ [1 hop ] user:USER_EMAIL
+        └─[HAS_IAM_BINDING]─> ACQUIRES roles/owner on projects/PROJECT_NUMBER   [inherited from organizations/ORG_ID]
+
+ [2 hops] serviceAccount:ATTACKER_SA@OTHER_PROJECT
+        └─[CREATE_CLOUDBUILD_AS_SA]─> serviceAccount:VICTIM_SA@PROJECT_ID  (via combo:CREATE_CLOUDBUILD_AS_SA on projects/PROJECT_NUMBER)
+        └─[HAS_IAM_BINDING]─> ACQUIRES roles/owner on projects/PROJECT_NUMBER   [inherited from organizations/ORG_ID]
+```
+
+Reading the 2-hop path above: `ATTACKER_SA` cannot touch the project directly, but it can deploy a Cloud Build job that runs **as** `VICTIM_SA`, and `VICTIM_SA` holds `roles/owner` — inherited from the org, so the binding to fix lives at `organizations/ORG_ID`, not on the project.
+
+**Hop counting.** A hop is an identity transition. IAM binding nodes and synthetic `CAP:` capability nodes are graph plumbing that preserve authorization fidelity, so they are folded into the hop they enable and shown as the `(via ROLE on SCOPE)` annotation rather than counted as steps of their own.
+
+**Performance.** The default mode runs one reverse breadth-first search from the whole target set, so it stays fast on graphs that stall the BloodHound UI. On a synthetic 1,000,000-node / 1,600,000-edge graph (843 MB of JSON), analysis completed in about 6 seconds; the dominant cost at that size is parsing the JSON itself. `--all-paths` is bounded by `--max-paths` and `--max-expansions` and reports when a budget truncated the results.
+
+**Notes**
+
+- `--to-kind GCPBucket` may legitimately return nothing: buckets are often only reachable through project containment. Add `--include-containment` to follow `ExistsInProject`.
+- Google service agents are real principals and real paths, but they are usually expected by design. `--exclude-service-agents` removes them as path *sources* so the human-owned identities stand out.
+- `Cross-Project ActAs Observed` only counts project ids that actually exist in the graph, so a project *number* (the same project spelled differently) or a Google-owned service-agent tenant such as `gcp-sa-aiplatform` is never reported as a separate project.

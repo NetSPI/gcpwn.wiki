@@ -20,6 +20,7 @@ TLDR module split:
 - [Edge Categories](#user-content-edge-categories)
 - [Step-Selective Flags](#user-content-step-selective-flags)
 - [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage)
+- [Text-Based Path Analysis (No BloodHound UI)](#user-content-text-based-path-analysis-no-bloodhound-ui)
 - [OpenGraph Reference Pages](#user-content-opengraph-reference-pages)
 
 ## Graphing Strategy
@@ -411,6 +412,32 @@ attacker -> actAs -> sa@proj-shared-sa -> CREATE_CLOUDRUN_SERVICE_AS_SA -> proj-
 that would otherwise be hidden.
 
 ---
+
+## Text-Based Path Analysis (No BloodHound UI)
+
+If the BloodHound UI is too slow, or the exported graph is simply too large for it to load,
+[`process_og_attack_paths`](Process-Module-Reference#user-content-process_og_attack_paths) answers the
+same pathfinding questions as text, PMapper-style, straight from the JSON exported above.
+
+It is a read-only consumer of that JSON -- it never rebuilds or changes the graph -- and it needs no
+credentials, so it also works on a graph someone else collected and handed to you.
+
+```bash
+# Build the graph (always --reset so you analyse only fresh data)
+modules run process_og_gcpwn_data --reset --expand-inherited -o ./OUTPUT_DIR
+
+# Who can reach roles/owner or roles/editor, shortest path first
+modules run process_og_attack_paths --graph-json ./OUTPUT_DIR/opengraph_OUTPUT_DIR.json
+
+# On a big org, start with the per-target rollup
+modules run process_og_attack_paths --graph-json ./GRAPH.json --summary --exclude-service-agents
+
+# Who can take over a specific service account
+modules run process_og_attack_paths --graph-json ./GRAPH.json --to-sa SA_EMAIL
+```
+
+See [Process Module Reference](Process-Module-Reference#user-content-process_og_attack_paths) for the
+full flag list and annotated output.
 
 ## OpenGraph Reference Pages
 

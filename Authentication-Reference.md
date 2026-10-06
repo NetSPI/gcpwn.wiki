@@ -157,16 +157,20 @@ or missing `--cred` lists the credentials stored in that workspace; and running 
 authenticated module without `--workspace`/`--cred` prints the exact drive-through command
 to use.
 
-**Resuming `enum_all` (Ctrl+C / mid-run failure):** resumability is fully preserved in
-drive-through mode. `enum_all` / `enum_gcp` run with **`--parallel-services N`** record
-every completed `(project, service)` unit in a workspace-scoped SQLite ledger
-(`enum_all_task_ledger`). The *workspace itself is the checkpoint* — there is no separate
-token to save. If a run is interrupted (Ctrl+C) or fails partway, just **re-run the exact
-same command** (same `--workspace`, `--cred`, and project scope): completed units are skipped
-(`... resuming: N services already done`) and only the remaining work runs. The default
-(non-parallel) path does not skip-track units, but its writes are idempotent upserts, so a
-re-run re-enumerates without duplicating or losing data. For large scans, prefer
-`--parallel-services N` for true skip-done resume.
+**Resuming `enum_all` (Ctrl+C / mid-run failure):** token-based resumption is supported in
+drive-through mode. When `enum_all` / `enum_gcp` starts, it prints a **resume token** on the
+first line (e.g. `[resume token: abc123]`). If a run is interrupted (Ctrl+C) or fails
+partway, pass that token to **`--resume <token>`** to continue from where it left off —
+completed `(project, service)` units are skipped and only the remaining work runs.
+
+> **A plain re-run (without `--resume`) always starts fresh** — it does not auto-detect a
+> prior interrupted run. You must pass `--resume <token>` explicitly. Copy the token from
+> the interrupted run's output; GCPwn also reprints it when you press Ctrl+C so it is
+> available in your terminal scroll-back.
+
+The default (non-parallel) path writes are idempotent upserts, so a fresh re-run
+re-enumerates without duplicating or losing data. For large scans use
+`--parallel-services N` to parallelize service enumeration across projects.
 
 > **Note:** Drive-through is designed for **non-prompting** modules (enumeration,
 > `enum_all`, policy bindings, OpenGraph). Modules that require interactive selection or

@@ -22,6 +22,7 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
   - [enum_asset_inventory](#user-content-enum_asset_inventory)
   - [enum_batch](#user-content-enum_batch)
   - [enum_bigquery](#user-content-enum_bigquery)
+  - [enum_bigqueryconnection](#user-content-enum_bigqueryconnection)
   - [enum_bigquerydatatransfer](#user-content-enum_bigquerydatatransfer)
   - [enum_bigtable](#user-content-enum_bigtable)
   - [enum_billing](#user-content-enum_billing)
@@ -47,22 +48,29 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
   - [enum_dataplex](#user-content-enum_dataplex)
   - [enum_dataproc](#user-content-enum_dataproc)
   - [enum_deploymentmanager](#user-content-enum_deploymentmanager)
+  - [enum_developerconnect](#user-content-enum_developerconnect)
   - [enum_eventarc](#user-content-enum_eventarc)
   - [enum_firebase](#user-content-enum_firebase)
   - [enum_firestore](#user-content-enum_firestore)
   - [enum_gke](#user-content-enum_gke)
+  - [enum_gkehub](#user-content-enum_gkehub)
   - [enum_iam](#user-content-enum_iam)
   - [enum_iap](#user-content-enum_iap)
   - [enum_inframanager](#user-content-enum_inframanager)
   - [enum_integration_connectors](#user-content-enum_integration_connectors)
   - [enum_kms](#user-content-enum_kms)
   - [enum_logging](#user-content-enum_logging)
+  - [enum_managedkafka](#user-content-enum_managedkafka)
   - [enum_memorystore](#user-content-enum_memorystore)
   - [enum_notebooks](#user-content-enum_notebooks)
+  - [enum_oracledatabase](#user-content-enum_oracledatabase)
   - [enum_orgpolicy](#user-content-enum_orgpolicy)
+  - [enum_parametermanager](#user-content-enum_parametermanager)
+  - [enum_privateca](#user-content-enum_privateca)
   - [enum_pubsub](#user-content-enum_pubsub)
   - [enum_resources](#user-content-enum_resources)
   - [enum_secretsmanager](#user-content-enum_secretsmanager)
+  - [enum_securesourcemanager](#user-content-enum_securesourcemanager)
   - [enum_servicedirectory](#user-content-enum_servicedirectory)
   - [enum_serviceusage](#user-content-enum_serviceusage)
   - [enum_spanner](#user-content-enum_spanner)
@@ -70,6 +78,7 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
   - [enum_tpu](#user-content-enum_tpu)
   - [enum_vertex](#user-content-enum_vertex)
   - [enum_vmmigration_resources](#user-content-enum_vmmigration_resources)
+  - [enum_vmwareengine](#user-content-enum_vmwareengine)
   - [enum_workstations](#user-content-enum_workstations)
 - [Workspace Enumeration Modules](#user-content-workspace-enumeration-modules)
   - [enum_cloud_identity](#user-content-enum_cloud_identity)
@@ -429,6 +438,17 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_bigquery --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --datasets --tables --iam --download table --download-limit 5
   ```
 
+#### `enum_bigqueryconnection`
+
+- **Service Group:** `BigQuery Connection`
+- **What It Does:** Enumerates BigQuery external data connections across regions — Cloud SQL, Cloud Resource (acts-as a SA), AWS S3/Redshift, Azure Blob Storage, and Spark connections. Surfaces the `serviceAccount` field each connection impersonates, making this a recon tool for cross-cloud SA chains and actAs lateral movement paths.
+- **Key Flags:** `--connections` (component selector); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--connection-ids` / `--connection-ids-file` (manual ids as `LOCATION/CONNECTION_ID`); `--iam`; `--get`. Run `modules run enum_bigqueryconnection -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_bigqueryconnection --connections --all-regions --iam
+  gcpwn --module enum_bigqueryconnection --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --connections --all-regions --iam
+  ```
+
 #### `enum_bigquerydatatransfer`
 
 - **Service Group:** `BigQuery Data Transfer`
@@ -704,6 +724,17 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_deploymentmanager --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --deployments --download
   ```
 
+#### `enum_developerconnect`
+
+- **Service Group:** `Developer Connect`
+- **What It Does:** Enumerates Developer Connect OAuth connections (GitHub, GitLab, Bitbucket, SSM) and their linked Git repository links. Each repository link can vend short-lived R/W or R/O OAuth tokens (`fetchReadWriteToken` / `fetchReadToken`) — the sensitive edge `READ_DEVELOPERCONNECT_GIT_TOKEN` and `READ_DEVELOPERCONNECT_GIT_READ_TOKEN` fire when the caller holds those permissions.
+- **Key Flags:** `--connections`; `--repo-links` (repository links under each connection); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--connection-ids` / `--connection-ids-file`; `--iam`; `--get`. Run `modules run enum_developerconnect -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_developerconnect --connections --repo-links --all-regions --iam
+  gcpwn --module enum_developerconnect --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --connections --repo-links --all-regions --iam
+  ```
+
 #### `enum_eventarc`
 
 - **Service Group:** `Eventarc`
@@ -746,6 +777,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_gke --clusters --node-pools --regions-list us-central1
   gcpwn --module enum_gke --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --clusters --node-pools --regions-list us-central1
+  ```
+
+#### `enum_gkehub`
+
+- **Service Group:** `GKE Hub`
+- **What It Does:** Enumerates GKE Hub (Fleet) memberships, scopes, and RBAC role bindings. Fleet memberships are the enrolled clusters; scopes group memberships into logical namespaces; RBAC bindings grant cluster-level access. Useful for mapping lateral movement paths from fleet-admin permissions to workloads across all enrolled clusters.
+- **Key Flags:** `--memberships`; `--scopes`; `--rbac-bindings` (requires `--scopes`); `--iam`; `--get`. Note: memberships use `locations/-` for a single global call (no region fan-out needed). Run `modules run enum_gkehub -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_gkehub --memberships --scopes --rbac-bindings --iam
+  gcpwn --module enum_gkehub --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --memberships --scopes --rbac-bindings --iam
   ```
 
 #### `enum_iam`
@@ -814,6 +856,17 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_logging --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --download --download-limit 500
   ```
 
+#### `enum_managedkafka`
+
+- **Service Group:** `Managed Kafka`
+- **What It Does:** Enumerates Google Cloud Managed Service for Apache Kafka clusters, topics, and consumer groups per region. Reveals Kafka infrastructure topology — cluster configs, topic partition counts, and which consumer groups are active. Useful for assessing data stream access and SA-level Kafka permissions.
+- **Key Flags:** `--clusters`; `--topics` (requires `--clusters`); `--consumer-groups` (requires `--clusters`); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam`; `--get`. Run `modules run enum_managedkafka -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_managedkafka --clusters --topics --consumer-groups --all-regions --iam
+  gcpwn --module enum_managedkafka --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --clusters --topics --consumer-groups --all-regions
+  ```
+
 #### `enum_memorystore`
 
 - **Service Group:** `Memorystore`
@@ -836,6 +889,17 @@ Flags shared across most enumeration modules:
   gcpwn --module enum_notebooks --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --instances --regions-list us-central1 --iam
   ```
 
+#### `enum_oracledatabase`
+
+- **Service Group:** `Oracle Database`
+- **What It Does:** Enumerates Oracle Database@Google Cloud resources: Autonomous Databases, Exadata infrastructures, and VM clusters per region. Surfaces database connection strings and the sensitive-access edge `GENERATE_ORACLE_AUTONOMOUS_DB_WALLET` (generates an mTLS wallet that grants direct DB access). Useful for assessing cross-cloud data paths and SA permissions on Oracle infra.
+- **Key Flags:** `--autonomous-databases`; `--exadata-infras`; `--vm-clusters`; region scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam`; `--get`. Run `modules run enum_oracledatabase -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_oracledatabase --autonomous-databases --exadata-infras --vm-clusters --all-regions --iam
+  gcpwn --module enum_oracledatabase --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --autonomous-databases --all-regions --iam
+  ```
+
 #### `enum_orgpolicy`
 
 - **Service Group:** `Organization Policy`
@@ -845,6 +909,28 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_orgpolicy --policies
   gcpwn --module enum_orgpolicy --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --policies
+  ```
+
+#### `enum_parametermanager`
+
+- **Service Group:** `Parameter Manager`
+- **What It Does:** Enumerates Parameter Manager parameters and their versions (GCP's structured config/secret store for parameter sets). Parameters can store plaintext or secret references. Useful for discovering credentials stored as parameters and mapping SA-level read access.
+- **Key Flags:** `--parameters`; `--versions` (requires `--parameters`); `--iam`; `--get`. Note: global-scope service (no region fan-out). Run `modules run enum_parametermanager -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_parametermanager --parameters --versions --iam
+  gcpwn --module enum_parametermanager --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --parameters --versions --iam
+  ```
+
+#### `enum_privateca`
+
+- **Service Group:** `Certificate Authority Service`
+- **What It Does:** Enumerates Certificate Authority Service CA pools and certificate authorities per region. CA pools define issuance policies and the SA used for signing; CAs within the pool issue TLS/mTLS certificates. Useful for discovering certificate-signing privileges and SA-level cert-issuance lateral movement paths.
+- **Key Flags:** `--ca-pools`; `--certificate-authorities` (requires `--ca-pools`); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--pool-ids` / `--pool-ids-file` (manual ids); `--iam`; `--get`. Run `modules run enum_privateca -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_privateca --ca-pools --certificate-authorities --all-regions --iam
+  gcpwn --module enum_privateca --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --ca-pools --certificate-authorities --all-regions --iam
   ```
 
 #### `enum_pubsub`
@@ -878,6 +964,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_secretsmanager --secrets --values --download
   gcpwn --module enum_secretsmanager --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --secrets --values --download
+  ```
+
+#### `enum_securesourcemanager`
+
+- **Service Group:** `Secure Source Manager`
+- **What It Does:** Enumerates Secure Source Manager instances and their repositories per region. SSM is a GCP-managed private Git hosting service; repositories here can contain source code, pipelines, and secrets. The `READ_DEVELOPERCONNECT_GIT_READ_TOKEN` edge fires when the caller can read SSM repository read tokens.
+- **Key Flags:** `--instances`; `--repositories` (requires `--instances`); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--instance-ids` / `--instance-ids-file` (manual ids); `--iam`; `--get`. Run `modules run enum_securesourcemanager -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_securesourcemanager --instances --repositories --all-regions --iam
+  gcpwn --module enum_securesourcemanager --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --instances --repositories --all-regions --iam
   ```
 
 #### `enum_servicedirectory`
@@ -955,6 +1052,17 @@ Flags shared across most enumeration modules:
   ```bash
   modules run enum_vmmigration_resources --sources --migrating-vms --all-regions
   gcpwn --module enum_vmmigration_resources --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --sources --migrating-vms --all-regions
+  ```
+
+#### `enum_vmwareengine`
+
+- **Service Group:** `VMware Engine`
+- **What It Does:** Enumerates VMware Engine private clouds, clusters within each private cloud, and HCX activation keys. Private clouds expose NSX-T and vCenter credentials via `showNsxCredentials` / `showVcenterCredentials` — these are the sensitive-access edges `READ_VMWARE_NSX_CREDENTIALS` and `READ_VMWARE_VCENTER_CREDENTIALS` that fire when the caller holds those permissions. See [Sensitive Data Access](#user-content-sensitive-data-access) in the Exploit Reference for the manual retrieval steps.
+- **Key Flags:** `--private-clouds`; `--clusters` (requires `--private-clouds`); `--hcx-activation-keys` (requires `--private-clouds`); `--iam`; `--get`. Note: global-scope service (no region fan-out). Run `modules run enum_vmwareengine -h` for full options.
+- **Example:**
+  ```bash
+  modules run enum_vmwareengine --private-clouds --clusters --hcx-activation-keys --iam
+  gcpwn --module enum_vmwareengine --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --private-clouds --clusters --iam
   ```
 
 #### `enum_workstations`

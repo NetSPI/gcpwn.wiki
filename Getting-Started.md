@@ -207,7 +207,7 @@ modules run enum_all --iam --no-enum-resources
 modules run enum_all --modules resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 ```
 
-`enum_all` covers 43 GCP services. Choose which ones to run with `--modules`
+`enum_all` covers 67 GCP services. Choose which ones to run with `--modules`
 (comma/space separated tokens) — omit it to run everything. Tokens accept short
 names (`storage`, `iam`, `bq`, `gke`, `secrets`, `compute`, …) or full names
 (`cloud-storage`); run `modules run enum_all --list-modules` for the full list.
