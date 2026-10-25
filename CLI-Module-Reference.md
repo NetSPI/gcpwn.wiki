@@ -40,6 +40,15 @@ These flags are shared across most enumeration modules:
 | `--all-regions` / `--regions-list` / `--regions-file` | Scope the run to specific regions |
 | `-v`, `--debug` | Verbose output |
 
+On the orchestrators (`enum_all` / `enum_gcp`) you can also limit which service enumerators run:
+
+| Flag | Meaning |
+| --- | --- |
+| `--modules <tokens>` | Run **only** the named services (comma/space-separated tokens; same vocabulary as `--list-modules`) |
+| `--dont-modules <tokens>` (alias `--exclude-modules`) | Run **everything except** the named services |
+
+Both accept the same tokens; exclusion wins if a service is named in both. They compose with `--filter-enabled-services` and `--parallel-services`.
+
 Always verify module-specific flags with `modules run <module_name> -h`.
 
 ### `--iam` and `testIamPermissions`

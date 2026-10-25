@@ -145,15 +145,25 @@ Database location for this option:
 
 ## First Interactive Session
 
-1. Create or select a workspace at startup.
-2. Add or select credentials (see [Authentication Reference](Authentication-Reference)).
-3. If using ADC, set your active project context when needed:
+Launch gcpwn (`python -m gcpwn` or `gcpwn`) and you land at its **interactive prompt**
+(e.g. `(PROJECT:CRED)>`). The `modules run`, `creds`, and `data` commands below are
+typed **there**, not in your OS shell. (`gcloud` commands are the exception — run those
+in your shell before/while gcpwn runs.)
+
+1. **Create or select a workspace at startup.** A *workspace* is a named container that
+   stores the credentials you load and all data gcpwn collects — you name one the first
+   time you launch (it is local to gcpwn and unrelated to Google Workspace).
+2. **Add or select a credential** with `creds add` — for example
+   `creds add CRED_NAME --type service --service-file /path/to/key.json`, or
+   `creds add CRED_NAME --type adc`. Full flag list in
+   [Authentication Reference](Authentication-Reference).
+3. If using ADC, set your active project context when needed (in your OS shell):
 
 ```bash
 gcloud config set project <PROJECT_ID>
 ```
 
-4. Run baseline collection:
+4. Run baseline collection (at the gcpwn prompt):
 
 ```bash
 # Minimal first pass
@@ -193,12 +203,15 @@ modules run enum_all --iam --all-permissions --download
 # Run only a subset of services (comma/space separated tokens; omit to run all)
 modules run enum_all --modules iam,storage gke
 
+# Run everything EXCEPT a few services (inverse of --modules; exclusion wins on overlap)
+modules run enum_all --iam --dont-modules storage,gke
+
 # Only enumerate services whose API is actually ENABLED (probes serviceusage first,
 # then runs just those; falls back to all if the probe is denied/empty)
 modules run enum_all --iam --filter-enabled-services
 
 # Include the opt-in Cloud Asset Inventory pull (additive: bare enum_all skips it)
-modules run enum_all --iam --asset-inventory
+modules run enum_all --iam --modules asset-inventory
 
 # Reuse the cached hierarchy instead of re-discovering projects/folders/orgs
 modules run enum_all --iam --no-enum-resources
@@ -207,8 +220,10 @@ modules run enum_all --iam --no-enum-resources
 modules run enum_all --modules resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist 123456789012 --org-allowlist-file org_ids.txt
 ```
 
-`enum_all` covers 67 GCP services. Choose which ones to run with `--modules`
-(comma/space separated tokens) — omit it to run everything. Tokens accept short
+`enum_all` covers the full catalog of supported GCP services. Choose which ones
+to run with `--modules` (comma/space separated tokens) — omit it to run everything —
+or run everything *except* a few with `--dont-modules` (alias `--exclude-modules`);
+exclusion wins if a service is named in both. Tokens accept short
 names (`storage`, `iam`, `bq`, `gke`, `secrets`, `compute`, …) or full names
 (`cloud-storage`); run `modules run enum_all --list-modules` for the full list.
 `enum_all` also runs a once-only Google Workspace phase; `enum_gcp` is identical
@@ -225,8 +240,11 @@ Google Workspace note:
   [Authentication Reference → Google Workspace (Domain-Wide Delegation)](Authentication-Reference#google-workspace-domain-wide-delegation).
 
 Cloud Asset Inventory note:
-- `--asset-inventory` is opt-in. A bare `enum_all` SKIPS it; `enum_all --asset-inventory`
-  runs everything PLUS it. It list_assets (RESOURCE + IAM_POLICY) at project/folder/org
+- Cloud Asset Inventory is opt-in. A bare `enum_all` SKIPS it; opt in by passing it as a
+  `--modules` token: `enum_all --modules asset-inventory` (aliases `cai`, `asset`). There is
+  no dedicated `--asset-inventory` flag — services are selected only through `--modules`.
+  Because it is an additive opt-in service, selecting only its token still runs every other
+  (non-opt-in) service PLUS it. It list_assets (RESOURCE + IAM_POLICY) at project/folder/org
   scope and UPSERTS into the shared workspace tables (IAM policies, the resource tree,
   service accounts/keys/roles, compute instances, Workload Identity) as a
   force-multiplier and fallback.
@@ -264,6 +282,30 @@ data export csv
 ```bash
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
+
+The command above is the recommended first run (`--expand-inherited` is recommended so
+org/folder bindings fan down to every descendant project).
+
+**What's in the graph:** By default a bare `process_og_gcpwn_data` builds a high-signal
+PRIVILEGE-ESCALATION graph: all `priv_escalation` rule edges (SA impersonation,
+IAM-modification on identity scopes, and the compute/serverless/ML code-execution-as-SA
+combos), the collapsed `ROLE_OWNER`/`ROLE_EDITOR` edges, plus the single data-read edge
+`CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges (bucket/compute/KMS/Cloud Run)
+and the owner/editor fan-out to non-identity resources are trimmed by default. Everything
+else is opt-in.
+
+| Flag | What it adds / changes vs the default graph |
+|---|---|
+| *(no flag)* | priv_escalation edges + `ROLE_OWNER`/`ROLE_EDITOR` (fanning out only to service accounts + org/folder/project scopes) + `CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges hidden. |
+| `--edge-categories priv_escalation,sensitive_resource_access` | Adds the other data-read edges: KMS decrypt/sign, BigQuery export + Storage-Read-API exfil, Cloud SQL connect + SSL cert, API-key strings, Workstation tokens, DeveloperConnect git tokens. |
+| `--edge-categories all` | Everything above PLUS `storage_read_access` (`CAN_READ_STORAGE_OBJECT` — high edge volume). |
+| `--include-resource-iam` | Reveals the hidden resource-only setIamPolicy edges (`CAN_MODIFY_BUCKET_IAM`, `_COMPUTE_INSTANCE_`, `_KMS_CRYPTOKEY_`, `_CLOUD_RUN_SERVICE/_JOB/_FUNCTION_IAM`) and the ROLE_OWNER/EDITOR fan-out to VMs/buckets/KMS/etc. |
+| `--include-all` | Keeps generic (non-escalation) IAM binding edges and the `include_all_only` rules (currently just CAN_CREATE_SA_OIDC_TOKEN). Does NOT by itself reveal resource-only setIamPolicy edges. |
+| `--expand-inherited` | Fans org/folder bindings DOWN to every descendant folder/project. |
+| `--cond-eval` | Narrows conditioned grants using recognised resource.name/resource.type CEL predicates (conservative; never drops a half-understood condition). |
+| `--deny-policies` | Applies IAM v2 Deny Policies as allow-minus-deny (needs deny policies collected by enum_gcp_policy_bindings). |
+| `--low-memory` | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output. |
+| `--exclude-service-agents` | Drops Google-managed service-agent nodes + their edges. |
 
 `-o/--out` is an OUTPUT DIRECTORY; files are written into it as
 `opengraph_<folder_name>.json`. Import that JSON into BloodHound CE to review

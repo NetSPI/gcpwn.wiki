@@ -6,7 +6,7 @@ Coverage note:
 
 - Some edge kinds are rule-driven from `og_defined_edges.json`.
 - Some node types are generated dynamically from resource types.
-- This page documents the families emitted by the pipeline stages (`stage_1_principals` -> `stage_5_allowlist_trim`) plus the built-in rule kinds. The `principal_type()` / `gcp_resource_node_type()` helpers in `core_helpers.py` decide identity/resource node kinds; the dangerous-rule edge kinds come from `og_defined_edges.json` via `iam_bindings_shared_helpers.py`.
+- This page documents the families emitted by the pipeline stages (`stage_1_principals` -> `stage_6_deny_policies`) plus the built-in rule kinds. The `principal_type()` / `gcp_resource_node_type()` helpers in `core_helpers.py` decide identity/resource node kinds; the dangerous-rule edge kinds come from `og_defined_edges.json` via `iam_bindings_shared_helpers.py`.
 
 ## Table of Contents
 
@@ -32,7 +32,7 @@ Coverage note:
 | `GCPDomainPrincipal` | `domain:<domain>` | principal stage (only meaningful once a `domain:` node exists) |
 | `GCPAllUsers` | the literal `allUsers` member | IAM binding stage |
 | `GCPAllAuthenticatedUsers` | the literal `allAuthenticatedUsers` member | IAM binding stage |
-| `GCPPrincipalSet` | `principalSet://...` (CRM SA sets, WIF group/attribute/`*` sets) | IAM binding + resource expansion stages |
+| `GCPPrincipalSet` | `principalSet://...` (Cloud Resource Manager (CRM) SA sets, WIF group/attribute/`*` sets) | IAM binding + resource expansion stages |
 | `GCPConvenienceMember` | `projectOwner:` / `projectEditor:` / `projectViewer:` | fallback type only; these are expanded to concrete principals and not materialized as standalone identity nodes |
 | `GCPPrincipal` | generic fallback, including `principal://...` selector members not matched above | IAM binding stage; upgraded to a specific kind when the prefix is learned |
 
@@ -45,7 +45,7 @@ Coverage note:
 | `GCPOrganization` | Organization resource node | IAM binding stage |
 | `GCPIamSimpleBinding` | Binding node for the `principal -> binding -> resource` model (one grant satisfies a path) | IAM binding stage (single-permission); also the implied-grant node in the inferred stage |
 | `GCPIamMultiBinding` | Combo binding node when several distinct-role bindings together satisfy a rule | IAM binding multi-permission (combo) stage |
-| `GCPIamCapability` | Intermediate capability node for combo-hop rules (`node_mode: capability`) | IAM binding multi-permission stage |
+| `GCPIamCapability` | Intermediate capability node for combo rules with `via: capability` | IAM binding multi-permission stage |
 | `GCPServiceAccountKey` | Service account key node | resource expansion stage |
 | `GCPExternalIdentitySource` | Synthetic external-identity source highlighting broad/no-condition federation trust (e.g. `GitHubNoCondition`) | resource expansion stage |
 | `GCPResource` | Generic resource fallback when the resource type is known-but-unmapped | resource/edge target helpers |
@@ -72,6 +72,9 @@ Resource node kinds come from `gcp_resource_node_type()` (`RESOURCE_TOKEN_TO_NOD
 | `GCPKmsKeyRing`, `GCPKmsCryptoKey`, `GCPKmsCryptoKeyVersion` | KMS |
 | `GCPSpannerInstance`, `GCPSpannerDatabase` | Spanner |
 | `GCPSecret` | Secret Manager |
+| `GCPApiKey` | API Keys (`READ_API_KEY_STRING` target) |
+| `GCPBigQueryConnection` | BigQuery connections (`DELEGATE_BQ_CONNECTION_AS_SA` target) |
+| `GCPDeveloperConnectGitRepoLink` | DeveloperConnect git repo links (`READ_DEVELOPERCONNECT_*` target) |
 | `GCPServiceAccountResource` | A service account modeled as a resource target — emitted **only** when the SA's resource name has no email (a numeric unique-id SA). An email-named SA that is the target of an edge (e.g. `CAN_IMPERSONATE_SA`) instead collapses onto its `serviceAccount:<email>` principal node, so a service account is a single node that is both actor and object. |
 | `GoogleDriveFile` | Public / anyone-with-link Google Drive file (`drive_file_<id>`; from `enum_drive`) |
 
@@ -90,6 +93,7 @@ Resource node kinds come from `gcp_resource_node_type()` (`RESOURCE_TOKEN_TO_NOD
 | `IdentityProviderInPool` | Workload Identity Provider belongs to a Workload Identity Pool | resource expansion stage |
 | `FederatedPrincipalInPool` | WIF principal/principal set belongs to a workload identity pool | resource expansion stage |
 | `CanFederateWith` | No-condition external identity source can federate into a provider | resource expansion stage |
+| `CanFederateAs` | No-condition `GCPExternalIdentitySource` can federate **as** a pool-wide (`/*`) principalSet and assume its grants — the confused-deputy blast radius. Only pool-wide selectors are linked; subject/group/attribute-scoped principalSets are not (the external identity can't forge the signed claim they require). | resource expansion stage |
 
 ## Identity / Membership Edges
 
@@ -244,6 +248,18 @@ Selector interpretation note:
   - `wif_selector_support_reason`
   - `wif_supporting_provider_names`
 
+At-a-glance exposure badge. Each WIF principalSet node also carries a blue-team **exposure** read — `wif_exposure_tier`, `wif_exposure_source`, and a combined `wif_exposure` (`tier:source`) — that joins the binding's selector breadth with the pool's providers:
+
+| `wif_exposure_tier` | Meaning |
+| --- | --- |
+| `external_unscoped` | Pool-wide (`/*`) binding **and** at least one provider has no attribute condition → any identity from that IdP can federate in (confused-deputy; the most exposed) |
+| `external_conditioned` | Pool-wide binding but every provider narrows via an attribute condition → inspect the condition |
+| `external_unresolved` | Pool-wide binding but no provider was enumerated for the pool → breadth undeterminable |
+| `external_scoped` | Binding pins a specific repo/attribute/group/GKE workload |
+| `external_pinned` | Binding pins a single subject |
+
+`wif_exposure_source` is the IdP (`github`, `gitlab`, `aws`, `oidc`, …). Note: these are federated (signed-identity) sources — the truly anonymous members `allUsers` / `allAuthenticatedUsers` are their own node kinds (`GCPAllUsers` / `GCPAllAuthenticatedUsers`), so no WIF tier is ever labelled "anonymous".
+
 Practical provider-classification note:
 
 - GitHub detection is based on the GitHub Actions OIDC issuer.
@@ -257,7 +273,11 @@ Practical provider-classification note:
 
 These edge kinds come from `gcpwn/mappings/og_defined_edges.json`. Every dangerous edge hangs off a binding/combo node (`principal -[HAS_IAM_BINDING|HAS_COMBO_BINDING]-> binding-node -[dangerous edge]-> resource`), never directly off the principal.
 
-The emitted edge kind equals the rule name (SCREAMING_SNAKE_CASE). No separate `edge_type` field exists in the rule definitions — the rule name is the edge kind.
+The emitted edge kind equals the rule name (SCREAMING_SNAKE_CASE) for `priv_escalation` / `sensitive_resource_access` / `storage_read_access` rules — the rule name is the edge kind. Only the `collapsed_role_edges` block uses an explicit `edge_type` field (`ROLE_OWNER` / `ROLE_EDITOR`).
+
+Each rule may also carry a `status` field — `CONFIRMED` (abuse reproduced in a real tenant), `VALIDATED` (mechanism verified), or `PROPOSED` (believed-exploitable, not yet live-tested). Status is informational for triage and does **not** change whether the edge is emitted.
+
+> **What's in the default graph.** By default GCPwn graphs the `priv_escalation` rules plus the single `CAN_READ_SECRET_DATA` edge (pulled into the default set by its `default_include` rule flag). The rest of `sensitive_resource_access` and all of `storage_read_access` are opt-in via `--edge-categories`. Two further classes are trimmed from the default graph and shown only with `--include-resource-iam`: the six resource-only `setIamPolicy` edges (bucket / compute / KMS / Cloud Run — `sa_token_theft_without_actas` is `false` or `"partial"`), and `ROLE_OWNER` / `ROLE_EDITOR` fan-out to non-identity resources (VMs/buckets/KMS/etc.). Note: the single-permission / combo rules-checked counts printed to stdout (currently 32 and 52) count rules **evaluated**, not edge kinds graphed.
 
 ### Default single-permission rule edges
 
@@ -271,53 +291,56 @@ Each maps one IAM permission to a `binding-node -> target` edge.
 | `CAN_MODIFY_FOLDER_IAM` | `resourcemanager.folders.setIamPolicy` | folder |
 | `CAN_MODIFY_ORG_IAM` | `resourcemanager.organizations.setIamPolicy` | org |
 | `CAN_MODIFY_SA_IAM` | `iam.serviceAccounts.setIamPolicy` | service account |
-| `CAN_MODIFY_COMPUTE_INSTANCE_IAM` | `compute.instances.setIamPolicy` | compute instance |
-| `CAN_MODIFY_CLOUD_RUN_FUNCTION_IAM` | `cloudfunctions.functions.setIamPolicy` | cloud function |
+| `CAN_MODIFY_COMPUTE_INSTANCE_IAM` § | `compute.instances.setIamPolicy` | compute instance |
+| `CAN_MODIFY_CLOUD_RUN_FUNCTION_IAM` § | `cloudfunctions.functions.setIamPolicy` | cloud function |
 | `CAN_MODIFY_SECRET_MANAGER_SECRET_IAM` | `secretmanager.secrets.setIamPolicy` | secret |
 | `CAN_IMPERSONATE_SA` | `iam.serviceAccounts.implicitDelegation` | service account |
 | `CAN_CREATE_SA_ACCESS_TOKEN` | `iam.serviceAccounts.getAccessToken` | service account |
-| `CAN_SIGN_JWT_AS_SA` | `iam.serviceAccounts.signJwt` | service account |
-| `CAN_SIGN_BLOB_AS_SA` | `iam.serviceAccounts.signBlob` | service account |
 | `CAN_CREATE_SA_OIDC_TOKEN` *(include-all only)* | `iam.serviceAccounts.getOpenIdToken` | service account |
 | `CAN_CREATE_SA_KEY` | `iam.serviceAccountKeys.create` | service account |
-| `CAN_CREATE_SA_HMAC_KEY` *(include-all only)* | `storage.hmacKeys.create` | service account |
-| `CAN_CREATE_CLOUDBUILD_DEFAULT_IDENTITY` | `cloudbuild.builds.create` | Cloud Build default SA |
-| `CAN_UPDATE_CLOUDBUILD_BUILD` | `cloudbuild.builds.update` | Cloud Build build |
-| `CAN_MODIFY_CLOUD_RUN_SERVICE_IAM` | `run.services.setIamPolicy` | Cloud Run service |
-| `CAN_MODIFY_CLOUD_RUN_JOB_IAM` | `run.jobs.setIamPolicy` | Cloud Run job |
-| `CAN_MODIFY_BUCKET_IAM` | `storage.buckets.setIamPolicy` | bucket |
-| `CAN_MODIFY_KMS_CRYPTOKEY_IAM` | `cloudkms.cryptoKeys.setIamPolicy` | KMS crypto key |
+| `CAN_MODIFY_CLOUD_RUN_SERVICE_IAM` § | `run.services.setIamPolicy` | Cloud Run service |
+| `CAN_MODIFY_CLOUD_RUN_JOB_IAM` § | `run.jobs.setIamPolicy` | Cloud Run job |
+| `CAN_MODIFY_BUCKET_IAM` § | `storage.buckets.setIamPolicy` | bucket |
+| `CAN_MODIFY_KMS_CRYPTOKEY_IAM` § | `cloudkms.cryptoKeys.setIamPolicy` | KMS crypto key |
 | `CAN_CREATE_ACCESS_POLICY_BINDING_PROJECT` | `resourcemanager.projects.createPolicyBinding` | project |
 | `CAN_CREATE_ACCESS_POLICY_BINDING_FOLDER` | `resourcemanager.folders.createPolicyBinding` | folder |
 | `CAN_CREATE_ACCESS_POLICY_BINDING_ORG` | `resourcemanager.organizations.createPolicyBinding` | org |
 | `CAN_UPDATE_ACCESS_POLICY_BINDING_PROJECT` | `resourcemanager.projects.updatePolicyBinding` | project |
 | `CAN_UPDATE_ACCESS_POLICY_BINDING_FOLDER` | `resourcemanager.folders.updatePolicyBinding` | folder |
 | `CAN_UPDATE_ACCESS_POLICY_BINDING_ORG` | `resourcemanager.organizations.updatePolicyBinding` | org |
+| `UPDATE_CUSTOM_ROLE_ADD_PERMISSIONS` | `iam.roles.update` | project |
+| `DELEGATE_BQ_CONNECTION_AS_SA` | `bigquery.connections.delegate` + `bigquery.connections.use` | BigQuery connection |
+| `EXCHANGE_KSA_TOKEN_VIA_WIF` | `container.serviceAccounts.createToken` | GKE cluster |
+| `ATTACH_GKE_POD_STEAL_NODE_SA` † | `container.pods.attach` | GKE cluster |
+| `CREATE_GKE_POD_STEAL_NODE_SA` † | `container.pods.create` | GKE cluster |
+| `IMPERSONATE_SYSTEM_MASTERS_GROUP` † | `container.clusters.impersonate` | GKE cluster |
+| `UPDATE_COMPOSER_ENV_AS_SA` | `composer.environments.update` | Composer env |
+| `EXEC_COMPOSER_ENV_AS_SA` | `composer.environments.executeAirflowCommand` | Composer env |
+| `CREATE_RESOURCE_VIA_FLEET_GATEWAY` | `gkehub.gateway.post` | fleet membership |
+| `MODIFY_FLEET_CLUSTER_RESOURCE_PUT` | `gkehub.gateway.put` | fleet membership |
+| `MODIFY_FLEET_CLUSTER_RESOURCE_PATCH` | `gkehub.gateway.patch` | fleet membership |
 
-Rules marked *(include-all only)* are gated behind `--include-all` and suppressed in default output.
+Rules marked *(include-all only)* are gated behind `--include-all` and suppressed in default output. Rules marked **†** carry `require_node_sa` — they only fire against GKE clusters that have at least one node pool running a **non-default** service account (clusters on the Compute Engine default SA are skipped as non-actionable).
 
-**sensitive_resource_access category** (default):
+Rules marked **§** are resource-only `setIamPolicy` edges (`sa_token_theft_without_actas` is `false`, or `"partial"` for `CAN_MODIFY_CLOUD_RUN_JOB_IAM`): they grant control of the resource but not SA-token theft on their own (reaching the attached SA still needs `actAs`), so they are **hidden by default** and shown only with `--include-resource-iam`. Of the `setIamPolicy` rules above, only the org / folder / project / service-account and Secret Manager secret edges (`CAN_MODIFY_ORG_IAM`, `CAN_MODIFY_FOLDER_IAM`, `CAN_MODIFY_PROJECT_IAM`, `CAN_MODIFY_SA_IAM`, `CAN_MODIFY_SECRET_MANAGER_SECRET_IAM`) are graphed in the default output.
 
-| Edge Kind | Permission | Target |
-| --- | --- | --- |
-| `CAN_READ_SECRET_DATA` | `secretmanager.versions.access` | secret |
-| `EXPORT_BQ_TABLE_TO_GCS` | `bigquery.tables.export` | BigQuery table |
-| `BQ_STORAGE_READ_API_EXFIL` | `bigquery.readsessions.create` | BigQuery table |
-| `DECRYPT_WITH_KMS_KEY` | `cloudkms.cryptoKeyVersions.useToDecrypt` | KMS crypto key version |
-| `SIGN_WITH_KMS_KEY` | `cloudkms.cryptoKeyVersions.useToSign` | KMS crypto key version |
-| `ACCESS_BACKUP_RESTORE_POINT` | `backupdr.restorePoint.access` | Backup DR restore point |
-| `GENERATE_ORACLE_AUTONOMOUS_DB_WALLET` | `oracledatabase.autonomousDatabases.generateWallet` | Oracle Autonomous DB |
-| `RESET_ALLOYDB_ADMIN_PASSWORD` | `alloydb.clusters.resetAdminPassword` | AlloyDB cluster |
-| `CONNECT_TO_CLOUD_SQL_DB` | `cloudsql.instances.connect` | Cloud SQL instance |
-| `CREATE_CLOUDSQL_SSL_CERT` | `cloudsql.sslCerts.create` | Cloud SQL instance |
-| `READ_DEVELOPERCONNECT_GIT_READ_TOKEN` | `developerconnect.gitRepositoryLinks.fetchReadToken` | git repo link |
-| `READ_DEVELOPERCONNECT_GIT_TOKEN` | `developerconnect.gitRepositoryLinks.fetchReadWriteToken` | git repo link |
-| `READ_WORKSTATION_ACCESS_TOKEN` | `workstations.workstations.use` | workstation |
-| `READ_VMWARE_NSX_CREDENTIALS` | `vmwareengine.privateClouds.showNsxCredentials` | VMware private cloud |
-| `READ_VMWARE_VCENTER_CREDENTIALS` | `vmwareengine.privateClouds.showVcenterCredentials` | VMware private cloud |
-| `READ_DATAFUSION_SECURE_KEY` | `datafusion.secureKeys.getSecret` | Data Fusion instance |
-| `MINT_DATAPROC_NODE_OAUTH_TOKEN` | `dataprocrm.nodes.mintOAuthToken` | Dataproc node |
-| `READ_API_KEY_STRING` | `apikeys.keys.getKeyString` | API key |
+**sensitive_resource_access category** (opt-in, except `CAN_READ_SECRET_DATA`):
+
+| Edge Kind | Permission | Target | In default graph? |
+| --- | --- | --- | --- |
+| `CAN_READ_SECRET_DATA` | `secretmanager.versions.access` | secret | **default** — via `default_include` |
+| `EXPORT_BQ_TABLE_TO_GCS` | `bigquery.tables.export` | BigQuery table | opt-in: `--edge-categories sensitive_resource_access` |
+| `BQ_STORAGE_READ_API_EXFIL` | `bigquery.readsessions.create` | BigQuery table | opt-in: `--edge-categories sensitive_resource_access` |
+| `DECRYPT_WITH_KMS_KEY` | `cloudkms.cryptoKeyVersions.useToDecrypt` | KMS crypto key | opt-in: `--edge-categories sensitive_resource_access` |
+| `SIGN_WITH_KMS_KEY` | `cloudkms.cryptoKeyVersions.useToSign` | KMS crypto key | opt-in: `--edge-categories sensitive_resource_access` |
+| `CONNECT_TO_CLOUD_SQL_DB` | `cloudsql.instances.connect` | Cloud SQL instance | opt-in: `--edge-categories sensitive_resource_access` |
+| `CREATE_CLOUDSQL_SSL_CERT` | `cloudsql.sslCerts.create` | Cloud SQL instance | opt-in: `--edge-categories sensitive_resource_access` |
+| `READ_DEVELOPERCONNECT_GIT_READ_TOKEN` | `developerconnect.gitRepositoryLinks.fetchReadToken` | git repo link | opt-in: `--edge-categories sensitive_resource_access` |
+| `READ_DEVELOPERCONNECT_GIT_TOKEN` | `developerconnect.gitRepositoryLinks.fetchReadWriteToken` | git repo link | opt-in: `--edge-categories sensitive_resource_access` |
+| `READ_WORKSTATION_ACCESS_TOKEN` | `workstations.workstations.use` | workstation | opt-in: `--edge-categories sensitive_resource_access` |
+| `READ_API_KEY_STRING` | `apikeys.keys.getKeyString` | API key | opt-in: `--edge-categories sensitive_resource_access` |
+
+Only `CAN_READ_SECRET_DATA` is in the default graph (its rule carries `default_include: true`, so it loads even though the `sensitive_resource_access` category is not selected by default). The remaining rows in this category are emitted only when `sensitive_resource_access` is requested with `--edge-categories`.
 
 **storage_read_access category** (opt-in):
 
@@ -336,6 +359,8 @@ When a binding satisfies dangerous rules via a broad role, the individual danger
 
 The collapsed edge keeps `dangerous_rule_names` / `dangerous_edge_types` properties listing the individual rules it folded. Multi-permission workflow edge types are exempt from collapsing (see below) so owner/editor can still feed combo paths.
 
+By default, `ROLE_OWNER` / `ROLE_EDITOR` fan out only to **service accounts** and to **org / folder / project** scopes. Both roles hold `iam.serviceAccounts.actAs` and `iam.serviceAccountKeys.create`, so the real privilege-escalation paths are the collapsed edge to a service account (identity assumption) and the self-grant-any-role edge at an org/folder/project scope — those are kept. Fan-out to non-identity resources (VMs, buckets, KMS keys, etc.) is pure resource control and is **hidden by default**; show it with `--include-resource-iam`.
+
 ### Default multi-permission rule edges (combo targets)
 
 These rules require permissions from multiple roles simultaneously. The graph path is:
@@ -350,98 +375,47 @@ The `via` field in the rule determines the intermediate node type:
 
 Both the intermediate hop and the terminal edge use the rule name as the edge kind. No separate `edge_type` is defined in any current rule.
 
-| Edge Kind (= Rule Name) | Description | via |
-| --- | --- | --- |
-| `RESET_COMPUTE_STARTUP_SA` | Inject startup script + reset RUNNING VM → execute as attached SA | resource |
-| `START_COMPUTE_STARTUP_SA` | Inject startup script + start STOPPED VM → execute as attached SA | resource |
-| `INJECT_SSH_KEY_PROJECT_METADATA` | Inject SSH key via project-level common instance metadata → SSH into any project VM | capability |
-| `IAP_TUNNEL_TO_VM_SA` | IAP-tunnel into RUNNING VM + steal SA token from metadata endpoint | resource |
-| `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Create + invoke Cloud Function with attached SA | capability |
-| `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Update + invoke existing Cloud Function → retrieve SA token | capability |
-| `CREATE_CLOUDSCHEDULER_JOB_AS_SA` | Create Cloud Scheduler job bound to target SA | capability |
-| `CREATE_CLOUDBUILD_AS_SA` | Submit Cloud Build build pinned to target SA | capability |
-| `CREATE_CLOUDRUN_SERVICE_AS_SA` | Deploy Cloud Run service bound to target SA | capability |
-| `UPDATE_CLOUDRUN_SERVICE_AS_SA` | Update existing Cloud Run service to attach target SA + invoke | capability |
-| `CREATE_CLOUDRUN_JOB_AS_SA` | Create Cloud Run job bound to target SA | capability |
-| `UPDATE_CLOUDRUN_JOB_AS_SA` | Update existing Cloud Run job to attach target SA + run | capability |
-| `CREATE_CLOUDRUN_WORKERPOOL_AS_SA` | Create Cloud Run worker pool bound to target SA | capability |
-| `CREATE_CLOUDTASKS_TASK_AS_SA` | Enqueue Cloud Tasks task that runs as target SA | capability |
-| `CREATE_CLOUDWORKFLOWS_EXECUTION_AS_SA` | Create Cloud Workflows execution as target SA | capability |
-| `CREATE_BATCH_JOB_AS_SA` | Submit Batch job bound to target SA | capability |
-| `CREATE_DATAPROC_BATCH_AS_SA` | Submit Dataproc Serverless batch bound to target SA | capability |
-| `CREATE_DATAPROC_WORKFLOW_TEMPLATE_AS_SA` | Instantiate Dataproc Workflow Template bound to target SA | capability |
-| `CREATE_DATAFLOW_JOB_AS_SA` | Launch Dataflow streaming/batch job bound to target SA | capability |
-| `CREATE_DATAFLOW_DATAPIPELINE_AS_SA` | Create + trigger Dataflow Data Pipeline bound to target SA | capability |
-| `CREATE_DATAPLEX_TASK_AS_SA` | Create Dataplex Spark task bound to target SA | capability |
-| `CREATE_VERTEX_CUSTOM_JOB_AS_SA` | Submit Vertex AI Custom Training job bound to target SA | capability |
-| `CREATE_VERTEX_PIPELINE_JOB_AS_SA` | Run Vertex AI Pipeline bound to target SA | capability |
-| `CREATE_VERTEX_REASONING_ENGINE_AS_SA` | Deploy Vertex AI Reasoning Engine bound to target SA | capability |
-| `CREATE_VERTEX_ENDPOINT_AS_SA` | Deploy model to Vertex AI Endpoint bound to target SA | capability |
-| `CREATE_APPENGINE_VERSION_AS_SA` | Deploy App Engine version bound to target SA | capability |
-| `UPDATE_APPENGINE_APPLICATION_AS_SA` | PATCH App Engine application-level service account field to swap in target SA | capability |
-| `CREATE_COMPOSER_ENV_AS_SA` | Create Cloud Composer environment with target SA attached | capability |
-| `CREATE_APP_INTEGRATION_AS_SA` | Create Application Integration workflow that runs as target SA | capability |
-| `CREATE_FIREBASE_BACKEND_AS_SA` | Create Firebase App Hosting backend bound to target SA | capability |
-| `CREATE_WORKBENCH_INSTANCE_AS_SA` | Create Vertex AI Workbench instance with target SA attached | capability |
-| `CREATE_NOTEBOOKS_EXECUTION_AS_SA` | Submit Notebooks execution bound to target SA | capability |
-| `CREATE_TPU_NODE_AS_SA` | Create TPU node with target SA attached | capability |
-| `CREATE_WORKSTATION_AS_SA` | Create Cloud Workstation with target SA in startup script | capability |
-| `CREATE_DATAFUSION_INSTANCE_AS_SA` | Create Cloud Data Fusion instance with target SA as Dataproc SA | capability |
-| `CREATE_CLOUDDEPLOY_RELEASE_AS_SA` | Create Cloud Deploy release that executes as target SA | capability |
-| `CREATE_DEPLOYMENTMANAGER_DEPLOYMENT_AS_SA` | Create Deployment Manager deployment that runs as target SA | capability |
-| `CREATE_INFRAMANAGER_DEPLOYMENT_AS_SA` | Create Infrastructure Manager deployment bound to target SA | capability |
-| `CREATE_VMMIGRATION_IMAGE_IMPORT_AS_SA` | Create VM Migration image import job bound to target SA | capability |
-| `CREATE_VMMIGRATION_MIGRATING_VM_AS_SA` | Create migrating VM resource bound to target SA | capability |
-| `CONFIGURE_WORKLOAD_IDENTITY_IMPERSONATION` | Create a WIF pool + provider configured to map an attacker-controlled external identity to the target SA | capability |
-| `CREATE_CLOUDBUILD_TRIGGER_AS_SA` | Create Cloud Build trigger that runs as target SA | capability |
-| `CREATE_APIGATEWAY_OIDC_AS_SA` | Create API Gateway with OIDC SA binding to target SA | capability |
-| `CREATE_CLOUDTASKS_TASK_ON_EXISTING_QUEUE_AS_SA` | Enqueue a task on an existing Cloud Tasks queue that runs as target SA | resource |
-| `UPDATE_SCHEDULER_JOB_AS_SA` | Update existing Cloud Scheduler HTTP job's OIDC service account to target SA | resource |
-| `SSH_CLOUDRUN_JOB_AS_SA` | SSH into Cloud Run Job execution environment + steal SA token | resource |
-| `SSH_CLOUDRUN_WORKERPOOL_AS_SA` | SSH into Cloud Run Worker Pool instance + steal SA token | resource |
-| `CREATE_RUN_WORKERPOOL_AS_SA` | Create persistent Cloud Run Worker Pool bound to target SA | capability |
-| `CREATE_EVENTARC_TRIGGER_AS_SA` | Create Eventarc trigger with target SA as OIDC service account | capability |
-| `UPDATE_EVENTARC_TRIGGER_AS_SA` | Update existing Eventarc trigger to attach target SA | resource |
-| `CREATE_EVENTARC_PIPELINE_OAUTH2_AS_SA` | Create Eventarc pipeline with oauth_token_authentication.service_account_email=target SA | capability |
-| `UPDATE_COMPOSER_ENV_AS_SA` | ConfusedComposer: update Composer environment to swap in target SA | resource |
-| `EXEC_COMPOSER_ENV_AS_SA` | Execute arbitrary Airflow CLI command in Cloud Composer environment as target SA | resource |
-| `CREATE_VERTEX_TRAINING_PIPELINE_AS_SA` | Create Vertex AI Training Pipeline with custom container + steal SA token | capability |
-| `CREATE_VERTEX_NOTEBOOK_RUNTIME_AS_SA` | Create Colab Enterprise runtime configured to run as target SA | capability |
-| `CREATE_VERTEX_TUNING_JOB_AS_SA` | Create Vertex AI TuningJob with serviceAccount=target SA | capability |
-| `DEPLOY_VERTEX_ENDPOINT_CUSTOM_CONTAINER_AS_SA` | Create Vertex AI Endpoint + register custom prediction container running as target SA | capability |
-| `UPDATE_VERTEX_REASONINGENGINE_AS_SA` | PATCH existing Reasoning Engine spec.serviceAccount to target SA | resource |
-| `CREATE_VERTEX_NOTEBOOK_EXECUTION_AS_SA` | Create Vertex AI Workbench Notebook Execution (notebookExecutionJob) bound to target SA | capability |
-| `SWAP_COMPUTE_INSTANCE_SA` | Stop VM, swap its attached SA to target SA, restart it | resource |
-| `OS_ADMIN_LOGIN_COMPUTE_AS_SA` | SSH as root via OS Login + steal SA token from metadata service | resource |
-| `OS_LOGIN_COMPUTE_AS_SA` | SSH (non-root) via OS Login + access metadata SA token if VM has metadata server binding | resource |
-| `CREATE_COMPUTE_INSTANCE_AS_SA` | Create new Compute VM with target SA attached + startup script exfil | capability |
-| `ACCESS_VM_VIA_IAP_TUNNEL` | Use IAP TCP tunneling to SSH into existing GCE VM without external IP | resource |
-| `SET_SA_COMPUTE_STARTUP_SA` | Swap stopped instance's service account to target SA without modifying startup script | resource |
-| `UPDATE_CUSTOM_ROLE_ADD_PERMISSIONS` | Update existing custom IAM role (that source holds) to add escalating permissions | resource |
-| `CREATE_GKE_CLUSTER_AS_SA` | Create GKE cluster with high-privilege SA as node service account | capability |
-| `ESCALATE_GKE_RBAC_AS_SA` | Escalate K8s ClusterRole to include broader permissions than caller holds | resource |
-| `CREATE_GKE_CLUSTERROLEBINDING_AS_SA` | Create K8s ClusterRoleBinding granting cluster-admin to an entity controlled by the caller | resource |
-| `EXCHANGE_GKE_SA_TOKEN_VIA_WIF` | Create K8s ServiceAccount token; if SA has WIF binding, exchange for target SA GCP token | resource |
-| `EXEC_GKE_POD_AS_SA` | Attach to running container (stdin/stdout) to steal SA token | resource |
-| `IMPERSONATE_SYSTEM_MASTERS_GROUP` | container.clusters.impersonate enables kubectl --as=system:masters escalation | resource |
-| `CREATE_POD_STEAL_SA_TOKEN` | Create pod in GKE cluster namespace; pod runs on node's SA + exposes token | capability |
-| `CREATE_DATAPROC_CLUSTER_AS_SA` | Create Dataproc cluster with target SA as node service account | capability |
-| `CREATE_DATAPROC_SESSION_AS_SA` | Create Dataproc Interactive Session (Spark/Jupyter) bound to target SA | capability |
-| `CREATE_BQ_SPARK_PROCEDURE_AS_SA` | Create BigQuery Spark connection + run Spark stored procedure as the connection's managed SA | capability |
-| `DELEGATE_BQ_CONNECTION_AS_SA` | Use existing BigQuery Spark connection configured with target SA | resource |
-| `CREATE_BQ_DATATRANSFER_CONFIG_AS_SA` | Create BigQuery Data Transfer Service scheduled query running as target SA | capability |
-| `CREATE_WORKSTATION_CONFIG_AS_SA` | Create Cloud Workstations WorkstationConfig with target SA in host config | capability |
-| `CREATE_INFRA_MANAGER_DEPLOYMENT_AS_SA` | Infrastructure Manager deployment with serviceAccount=target SA | capability |
-| `CREATE_VM_MIGRATION_IMAGE_IMPORT_AS_SA` | VM Migration Image Import with serviceAccount=target SA | capability |
-| `CALL_API_AS_SA_VIA_INTEGRATION` | Create + deploy + invoke Application Integration workflow configured with target SA | capability |
-| `EXECUTE_APP_INTEGRATION_AS_SA` | Create Application Integration version with runAsServiceAccount=target SA | capability |
-| `CREATE_RESOURCE_VIA_FLEET_GATEWAY` | POST to create K8s resources through GKE Connect Gateway REST API | resource |
-| `MODIFY_FLEET_CLUSTER_RESOURCE_PUT` | PUT (create/replace) any K8s resource on fleet-enrolled cluster through Connect Gateway | resource |
-| `MODIFY_FLEET_CLUSTER_RESOURCE_PATCH` | PATCH any existing K8s resource on fleet-enrolled cluster through Connect Gateway | resource |
-| `CREATE_APIGEE_PROXY_AS_SA` | Deploy Apigee API proxy with ?serviceAccount=target SA query parameter | capability |
-| `CREATE_DATAFORM_WORKFLOW_AS_SA` | Create Dataform repository + SQL workflow configured to run as target SA | capability |
-| `CREATE_HYPERCOMPUTE_CLUSTER_AS_SA` | Create HyperCompute Cluster (Slurm HPC) with SlurmNodeSet.serviceAccount=target SA | capability |
-| `CREATE_RBE_WORKER_POOL_AS_SA` | Create Remote Build Execution worker pool with target SA as worker SA | capability |
+The priv_escalation category currently defines **52 combo rules** (46 `via: capability`, 6 `via: resource`). Because the exact set changes as services are added, the authoritative list is `og_defined_edges.json`; regenerate the current names any time with:
+
+```bash
+python3 -c "import json;d=json.load(open('gcpwn/mappings/og_defined_edges.json'));\
+[print(s+':', ', '.join(n for n,r in rs.items() if 'requires' in r)) \
+ for s,rs in d['priv_escalation'].items() if any('requires' in r for r in rs.values())]"
+```
+
+Current combo rules, grouped by service:
+
+| Service | Combo rule edges (= rule names) |
+| --- | --- |
+| iam | `CONFIGURE_WORKLOAD_IDENTITY_IMPERSONATION` |
+| compute | `CREATE_COMPUTE_INSTANCE_AS_SA`, `RESET_COMPUTE_STARTUP_SA` ‡, `START_COMPUTE_STARTUP_SA` ‡ |
+| gke | `CREATE_GKE_CLUSTER_STEAL_NODE_SA`, `UPDATE_GKE_CLUSTER_STEAL_NODE_SA` |
+| cloudrun | `CREATE_CLOUDRUN_SERVICE_AS_SA`, `UPDATE_CLOUDRUN_SERVICE_AS_SA`, `CREATE_AND_INVOKE_CLOUDRUN_JOB_AS_SA`, `UPDATE_AND_INVOKE_CLOUDRUN_JOB_AS_SA`, `CREATE_CLOUDRUN_WORKERPOOL_AS_SA`, `SSH_CLOUDRUN_SERVICE_AS_SA` ‡, `SSH_CLOUDRUN_JOB_AS_SA` ‡, `SSH_CLOUDRUN_WORKERPOOL_AS_SA` ‡ |
+| cloudfunctions | `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`, `UPDATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` |
+| cloudbuild | `CREATE_CLOUDBUILD_BUILD_AS_SA` |
+| cloudscheduler | `CREATE_CLOUDSCHEDULER_JOB_AS_SA`, `UPDATE_SCHEDULER_JOB_AS_SA` |
+| cloudtasks | `CREATE_CLOUDTASKS_TASK_AS_SA`, `CREATE_CLOUDTASKS_TASK_ON_EXISTING_QUEUE_AS_SA` ‡ |
+| composer | `CREATE_COMPOSER_ENV_AS_SA` |
+| appengine | `CREATE_APPENGINE_VERSION_AS_SA` |
+| vertex | `CREATE_VERTEX_CUSTOM_JOB_AS_SA`, `CREATE_VERTEX_KFP_JOB_AS_SA`, `CREATE_VERTEX_REASONING_ENGINE_AS_SA`, `UPDATE_VERTEX_REASONINGENGINE_AS_SA`, `CREATE_VERTEX_TRAININGJOB_AS_SA`, `CREATE_VERTEX_NOTEBOOK_RUNTIME_AS_SA`, `DEPLOY_VERTEX_ENDPOINT_CUSTOM_CONTAINER_AS_SA` |
+| notebooks | `CREATE_WORKBENCH_INSTANCE_AS_SA`, `CREATE_NOTEBOOKS_EXECUTION_AS_SA` |
+| dataproc | `CREATE_DATAPROC_CLUSTER_AS_SA`, `CREATE_DATAPROC_BATCH_AS_SA`, `CREATE_DATAPROC_WORKFLOW_TEMPLATE_AS_SA` |
+| dataflow | `CREATE_DATAFLOW_JOB_AS_SA`, `CREATE_DATAFLOW_DATAPIPELINE_AS_SA` |
+| bigquery | `CREATE_BQ_SPARK_PROCEDURE_AS_SA` |
+| datafusion | `CREATE_DATAFUSION_INSTANCE_AS_SA` |
+| dataplex | `CREATE_DATAPLEX_TASK_AS_SA`, `CREATE_DATAPLEX_LAKE_TASK_AS_SA` |
+| batch | `CREATE_BATCH_JOB_AS_SA` |
+| workflows | `CREATE_CLOUDWORKFLOWS_EXECUTION_AS_SA` |
+| tpu | `CREATE_TPU_NODE_AS_SA` |
+| workstations | `CREATE_WORKSTATION_AS_SA` |
+| clouddeploy | `CREATE_CLOUDDEPLOY_RELEASE_AS_SA` |
+| deploymentmanager | `CREATE_DEPLOYMENTMANAGER_DEPLOYMENT_AS_SA` |
+| inframanager | `CREATE_INFRA_MANAGER_DEPLOYMENT_AS_SA` |
+| appintegrations | `CREATE_APP_INTEGRATION_AS_SA`, `CALL_API_AS_SA_VIA_INTEGRATION` |
+| apigateway | `CREATE_APIGATEWAY_OIDC_AS_SA` |
+| apigee | `CREATE_APIGEE_PROXY_AS_SA` |
+
+Rules marked **‡** are `via: resource` (the hop lands on an existing enumerated resource, then the same rule name is the terminal edge to the target SA); all others are `via: capability` (the hop lands on a synthetic `GCPIamCapability` node). Every combo rule carries an `act_as` requirement (`iam.serviceAccounts.actAs` on the target SA); a rule may also carry a `status` of `VALIDATED` / `CONFIRMED` / `PROPOSED` (see below).
 
 These combo rule edges are excluded from the `ROLE_OWNER`/`ROLE_EDITOR` collapse, so they remain visible even when the binding originates from `roles/owner` or `roles/editor`.
 
@@ -449,7 +423,7 @@ For rule definitions and customization workflow, see [OpenGraph - Add Your Own C
 
 ## Conditions and Inheritance (effect on emitted nodes/edges)
 
-- **IAM conditions are pass-through.** A conditioned binding gets a deterministic node-id suffix `#cond:<10-hex-hash>` and carries `conditional=true`, `condition_expr_raw`, and `condition_hash`, but the CEL expression is not evaluated. The same expression always yields the same hash (deduplication); distinct expressions yield distinct nodes. `--cond-eval` does not yet narrow resources, so output is identical with it on or off.
+- **IAM conditions.** A conditioned binding gets a deterministic node-id suffix `#cond:<10-hex-hash>` and carries `conditional=true`, `condition_expr_raw`, and `condition_hash` (the same expression always yields the same hash → deduplication; distinct expressions yield distinct nodes). By default the condition is recorded but not applied. With `--cond-eval`, a conservative CEL-subset engine narrows conditioned grants to resources matching recognized `resource.name` / `resource.type` predicates — see [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).
 - **Inheritance fan-out.** With `--expand-inherited`, an ancestor (org/folder) binding is fanned down to every descendant scope; each descendant binding node id gets a `@<scope>#src:<source>` provenance suffix and its own dangerous edges. Without it, the ancestor binding stays attached to the ancestor only. A binding that is both inherited and conditioned carries both suffixes: `...#src:<source>#cond:<hash>`.
 
 ## Get Exact Types from Your Run

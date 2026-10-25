@@ -70,9 +70,18 @@ modules run process_gcp_iam_bindings --txt --silent --output ./gcpwn_output/repo
 | `--use-existing-opengraph-db` | Skip the rebuild and re-export the existing `opengraph_nodes`/`opengraph_edges`. | `store_true`; cannot combine with `--cai-file` |
 | `--cai-file` | Build the graph directly from a Cloud Asset Inventory export FILE (NDJSON from `gcloud asset export`, or a JSON array of assets) INSTEAD of the SQLite tables. No prior enumeration needed; the generated graph is exported but **NOT persisted** to the workspace. | path to export file |
 | `--split-json-output` | Additionally write sectioned/chunked JSON files for easier BloodHound uploads. | `store_true` |
+| `--split-json-only` | With `--split-json-output`, skip the big combined single-file export and write ONLY the split parts (+ manifest). Saves the disk space and serialization pass of the monolithic file. | `store_true` |
 | `--include-all` | Include generic IAM binding edges, not only collapsed dangerous built-in edges. Default mode collapses dangerous `CAN_*` into `ROLE_OWNER`/`ROLE_EDITOR`. | `store_true` |
 | `--expand-inherited` | Fan ancestor (org/folder) bindings DOWN to every descendant scope; each descendant binding node gets a `@<scope>#src:<source>` provenance suffix and its own dangerous edges. Without it, an ancestor binding stays attached to the ancestor only. | `store_true` |
-| `--cond-eval` | Conditional-evaluation pass-through mode. Conditioned bindings already get a `#cond:<hash>` node suffix and `conditional`/`condition_expr_raw`/`condition_hash` properties; this flag does **not** evaluate the CEL or narrow resources yet (output is identical on or off). | `store_true`; no-op filtering |
+| `--cond-eval` | Apply IAM conditions: a conservative CEL-subset engine narrows conditioned grants to resources matching recognized `resource.name` / `resource.type` predicates. Off by default (conditions recorded but not applied). See [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals). | `store_true` |
+| `--edge-categories <cats>` | Comma-separated edge categories to include from `og_defined_edges.json`. Default is `priv_escalation` only (plus `CAN_READ_SECRET_DATA`, which is always on via its `default_include` flag). Add `sensitive_resource_access` for the other data-read edges, `storage_read_access` for object reads, or `all` for every category. | default `priv_escalation` (+ `CAN_READ_SECRET_DATA`) |
+| `--deny-policies` | Also model IAM **Deny** policies (deny rules that inherit downward). | `store_true` |
+| `--include-resource-iam` | Show the resource-only edges hidden by default: `setIamPolicy` on buckets/compute instances/KMS keys/Cloud Run services+jobs+functions, **and** the `ROLE_OWNER`/`ROLE_EDITOR` fan-out to non-identity resources. Hidden by default because reaching the attached SA still needs `actAs` (already captured by the `*_AS_SA` edges). By default owner/editor fan out only to service accounts + org/folder/project scopes, and only org/folder/project/SA/Secret-Manager `setIamPolicy` edges are kept. | `store_true` |
+| `--low-memory` | Stream the multi-permission (combo) edge pass rule-by-rule to lower peak memory on very large graphs. Output is byte-identical to a normal run; the single-permission pass is not streamed. | `store_true` |
+| `--exclude-service-agents` | Drop Google-managed service-agent principals from the graph (cuts noise). | `store_true` |
+| `--cross-sa-project-allowed [PROJECT_ID ...]` | Treat cross-project `actAs` as reachable for the listed projects (or `all`). | optional list |
+| `--no-auto-cross-project` | Disable the automatic cross-project SA detection. | `store_true` |
+| `--split-json-max-size-mb` / `--split-json-size-tolerance-mb` / `--split-json-sections` / `--split-json-threads` | Tune `--split-json-output` chunking (target part size / size tolerance / per-section split / writer threads) for large-graph BloodHound uploads. | tuning |
 | `--groups` | Run only the users/groups mapping step. | `store_true`; step selector |
 | `--iam-bindings` | Run only the IAM bindings graph step. | `store_true`; step selector |
 | `--inferred-permissions` | Run only the inferred credential-permissions graph step. | `store_true`; step selector |
@@ -117,6 +126,7 @@ modules run process_og_gcpwn_data --cai-file ./cai_export.ndjson --out ./gcpwn_o
 | `--push-custom-node-attributes-token-key` | API token key/secret for signature auth mode. | optional string token key |
 | `--prompt-custom-node-token` | Prompt for bearer token if none is supplied. | `store_true`; interactive |
 | `--prompt-custom-node-signature-creds` | Prompt for API token ID/key if none is supplied (signature mode). | `store_true`; interactive |
+| `--insecure-skip-tls-verify` | Skip TLS verification when pushing to a **remote** BloodHound with a self-signed cert. | `store_true`; exposes the API token on the network path — loopback endpoints already skip verification |
 
 **Example Module Commands**
 
@@ -161,7 +171,7 @@ Interactive walkthrough example output:
 - **Service Group:** `OpenGraph`
 - **Requires credentials:** No — it reads an exported JSON file, so it runs offline against a graph collected earlier (or handed to you by someone else).
 - **What It Does:**
-  - Answers BloodHound pathfinding questions as **text**, PMapper-style, for when the BloodHound UI is too slow or the graph JSON is too large to load.
+  - Answers BloodHound pathfinding questions as **text** (text-based reachability analysis, like the AWS PMapper tool), for when the BloodHound UI is too slow or the graph JSON is too large to load.
   - Consumes the JSON that [`process_og_gcpwn_data`](#user-content-process_og_gcpwn_data) already emits. It never rebuilds or mutates the graph, so the BloodHound output contract is untouched.
   - Reports **who can reach** a privileged role, a service account, or a resource — ordered **shortest path first**.
   - Prints the graph's generation settings up front (inheritance expanded? conditional bindings? cross-project actAs?) inferred from the graph's own contents.
@@ -179,20 +189,26 @@ modules run process_og_gcpwn_data --reset --expand-inherited -o ./OUTPUT_DIR
 | Flag(s) | Description | Details |
 | --- | --- | --- |
 | `--graph-json` | Exported OpenGraph JSON file, **or** a directory of `--split-json-output` parts. | required; a directory merges every part and skips the split manifest |
-| `--to-role` | Target a role, e.g. `roles/owner`. | repeatable / comma-separated; matches full name or short name |
+| `--to-role` | Target a role, e.g. `roles/owner`. For a **basic role** (`roles/owner`/`editor`/`viewer`) this also targets the bindings that can **set that scope's IAM** (setIamPolicy / createPolicyBinding / updatePolicyBinding) — so you get direct holders **and** anyone who can grant themselves the role, not just direct holders (editor-only reach is excluded). | repeatable / comma-separated; matches full name or short name |
 | `--to-sa` | Target service accounts matching a substring. | repeatable |
 | `--to-kind` | Target every node of a kind, e.g. `GCPBucket`, `GCPSecret`. | repeatable |
 | `--to-node` | Target an exact node id. | repeatable |
-| `--at-scope` | Restrict targets to a scope subtree, e.g. `projects/PROJECT_ID`, `folders/FOLDER_ID`, `organizations/ORG_ID`. | optional |
+| `--to-any` | Target **every** privilege endpoint (all role bindings + all service accounts). Shortest mode shows one path per principal to the nearest; add `--all-paths` for every privilege. | `store_true` |
+| `--at-scope` | Restrict targets to a scope **and everything under it**, e.g. `projects/PROJECT_ID`, `folders/FOLDER_ID`, `organizations/ORG_NUMBER`; the bare id (`PROJECT_ID`) or a project number also work. Combine with `--to-role`/`--to-kind`/`--to-sa` for a focused query (e.g. "who can reach roles/owner on this project"). | optional |
+| `--exact-scope` | With `--at-scope`, match only targets whose **own** scope is exactly that scope — not grants/resources inherited into descendants (e.g. owner ON the org, not owner inherited into its folders/projects). | `store_true`; no effect without `--at-scope` |
 | `--from` | Only start paths at principals matching a substring. | repeatable; default is every principal |
+| `--exclude-node` | Drop any path that starts at, ends at, or passes through a node whose id matches this substring (case-insensitive). The matched nodes are treated as absent from the graph. Use it to prune a noisy break-glass account or a known-benign pivot. | repeatable / comma-separated |
 | `--all-paths` | Enumerate **every** path, not just the shortest per principal. | `store_true`; slower, budgeted |
 | `--max-depth` | Max hops to follow. | default `12` (shortest mode) / `8` (`--all-paths`) |
-| `--max-paths` | Cap on paths shown; also the detail cap in the default mode. | default `250` |
+| `--max-paths` | Cap on paths shown; also the detail cap in the default mode. | default `500` |
 | `--max-expansions` | Search budget for `--all-paths`. | default `400000` |
 | `--include-containment` | Also follow `ExistsInProject` (project → contained resource). | `store_true`; greatly increases path counts |
 | `--exclude-service-agents` | Skip Google-managed service agents as path sources. | `store_true`; cuts a lot of expected-by-design noise |
+| `--exclude-conditional` | Drop paths whose edge carries an unevaluated IAM condition (a potential over-grant). | `store_true` |
+| `--no-direct` | Exclude hop-0 paths where the principal already directly holds the target binding; show only privilege-escalation paths. | `store_true` |
+| `--upgrade-only` | When targeting a basic role, drop paths from sources that already hold an equal-or-higher basic role. | `store_true`; only meaningful with `--to-role` |
+| `--expanded` | Show every raw node/edge (incl. binding/capability plumbing) instead of the collapsed logical-hop view. | `store_true`; default is collapsed |
 | `--summary` | Print only the per-target rollup, no individual paths. | `store_true`; the right first call on a big org |
-| `--compact` | One line per path instead of an indented hop list. | `store_true` |
 | `--json` | Emit machine-readable JSON instead of text. | `store_true`; includes both collapsed hops and `raw_nodes` |
 | `--list-targets` | List the nodes the target selector matched, then exit. | `store_true` |
 | `--stats` | Print graph configuration and edge-kind histogram, then exit. | `store_true` |
@@ -211,13 +227,25 @@ modules run process_og_attack_paths --graph-json ./OUTPUT_DIR/opengraph_OUTPUT_D
 # TLDR: Who can take over this specific service account
 modules run process_og_attack_paths --graph-json ./GRAPH.json --to-sa SA_EMAIL
 
-# TLDR: Owner paths scoped to one project, ignoring Google service-agent noise
+# TLDR: Owner paths scoped to one project (and everything under it), ignoring service-agent noise
 modules run process_og_attack_paths --graph-json ./GRAPH.json \
   --to-role roles/owner --at-scope projects/PROJECT_ID --exclude-service-agents
 
-# TLDR: Every path (not just shortest) from one principal, one line each
+# TLDR: Every way to reach roles/owner ON THE ORG ITSELF (not owner inherited into child projects)
 modules run process_og_attack_paths --graph-json ./GRAPH.json \
-  --from PRINCIPAL_SUBSTRING --all-paths --compact
+  --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --all-paths
+
+# TLDR: Every path (not just shortest) from one principal
+modules run process_og_attack_paths --graph-json ./GRAPH.json \
+  --from PRINCIPAL_SUBSTRING --all-paths
+
+# TLDR: See the multi-permission (combo / *_AS_SA) chains -- target the service accounts they reach
+modules run process_og_attack_paths --graph-json ./GRAPH.json \
+  --to-kind GCPServiceAccount --all-paths
+
+# TLDR: Same, but prune every path through a known break-glass / benign pivot
+modules run process_og_attack_paths --graph-json ./GRAPH.json \
+  --to-kind GCPServiceAccount --all-paths --exclude-node BREAKGLASS_SA_SUBSTRING
 
 # TLDR: Who can reach secrets, following project containment
 modules run process_og_attack_paths --graph-json ./GRAPH.json \
@@ -264,7 +292,7 @@ GRAPH CONFIGURATION
         └─[HAS_IAM_BINDING]─> ACQUIRES roles/owner on projects/PROJECT_NUMBER   [inherited from organizations/ORG_ID]
 
  [2 hops] serviceAccount:ATTACKER_SA@OTHER_PROJECT
-        └─[CREATE_CLOUDBUILD_AS_SA]─> serviceAccount:VICTIM_SA@PROJECT_ID  (via combo:CREATE_CLOUDBUILD_AS_SA on projects/PROJECT_NUMBER)
+        └─[CREATE_CLOUDBUILD_BUILD_AS_SA]─> serviceAccount:VICTIM_SA@PROJECT_ID  (via combo:CREATE_CLOUDBUILD_BUILD_AS_SA on projects/PROJECT_NUMBER)
         └─[HAS_IAM_BINDING]─> ACQUIRES roles/owner on projects/PROJECT_NUMBER   [inherited from organizations/ORG_ID]
 ```
 

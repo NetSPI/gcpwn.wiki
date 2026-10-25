@@ -1,6 +1,6 @@
 # GCPwn Wiki
 
-GCPwn is a Google Cloud offensive security assessment framework for workspace-driven credential handling, service enumeration, artifact collection, and graph-based attack-path analysis. It covers 67 GCP services plus Google Workspace (Cloud Identity + Admin SDK Directory), with a Cloud Asset Inventory pipeline and a BloodHound OpenGraph generator.
+GCPwn is a Google Cloud offensive security assessment framework for workspace-driven credential handling, service enumeration, artifact collection, and graph-based attack-path analysis. It covers 65 GCP services plus Google Workspace (Cloud Identity + Admin SDK Directory), with a Cloud Asset Inventory pipeline and a BloodHound OpenGraph generator.
 
 ## Getting Started
 
@@ -32,7 +32,7 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 - [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)
 - [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All)
 - [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
-- [OpenGraph - AI Agent Reference](OpenGraph-AI-Agent-Reference)
+- [OpenGraph - Developer Reference](OpenGraph-Developer-Reference)
 
 ## Development and Operations
 
@@ -43,7 +43,7 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 
 Modules live under `gcpwn/modules/` in four top-level areas:
 
-- `gcp/` — 67 per-service directories (one folder per GCP service) holding
+- `gcp/` — 65 per-service directories (one folder per GCP service) holding
   `enumeration`, `exploit`, and `unauthenticated` modules.
 - `workspace/` — Google Workspace modules split by API: `cloud_identity/`
   (Cloud Identity groups/memberships/users), `directory/` (Admin SDK Directory:
@@ -81,6 +81,9 @@ GKE, Cloud SQL, and more), recent additions include:
   Memorystore module.
 
 ## Recommended Baseline Run
+
+Launch gcpwn (`python -m gcpwn`), then — at the interactive prompt, after creating a
+workspace and loading a credential (see [Getting Started](Getting-Started)) — run:
 
 ```bash
 modules run enum_gcp --iam

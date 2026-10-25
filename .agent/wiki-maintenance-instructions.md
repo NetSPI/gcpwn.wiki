@@ -25,7 +25,7 @@ Never assume existing documentation is correct simply because it was already wri
 
 Key codebase reference files:
 - `gcpwn/mappings/module_mappings.json` — authoritative list of all registered modules
-- `gcpwn/mappings/og_defined_edges.json` — OpenGraph rule definitions (schema v3)
+- `gcpwn/mappings/og_defined_edges.json` — OpenGraph rule definitions (schema v4)
 - `gcpwn/mappings/og_permission_to_roles_map.json` — permission-to-role mappings
 - `gcpwn/cli/workspace_instructions.py` — workspace REPL commands and their argument parsers
 - `gcpwn/__main__.py` — top-level CLI flags
@@ -148,7 +148,7 @@ All tests should pass. If a test fails, determine whether it's a documentation p
 
 The OpenGraph pipeline is a flagship feature. Be careful not to misrepresent it.
 
-- Rule definitions live in `gcpwn/mappings/og_defined_edges.json` (schema version 3)
+- Rule definitions live in `gcpwn/mappings/og_defined_edges.json` (schema version 4)
 - The main module is `process_og_gcpwn_data`
 - Node types and edge kinds come from `gcpwn/modules/opengraph/utilities/helpers/graph/constants.py`
 - IAM conditionals are in `gcpwn/modules/opengraph/utilities/helpers/graph/iam_conditionals.py`
@@ -224,7 +224,7 @@ When something is removed from the codebase, **remove it from the wiki too — d
 - Real IP addresses
 - Module names that don't exist in `module_mappings.json`
 - References to `og_privilege_escalation_paths.json` (old filename — the current file is `og_defined_edges.json`)
-- References to `single_permission_rules`, `multi_permission_rules`, `combo_hop`, `requires_groups` fields (old schema — replaced in schema v3)
+- References to `single_permission_rules`, `multi_permission_rules`, `combo_hop`, `requires_groups` fields (old schema — replaced by the current schema v4)
 - The "Not Yet Released" modules `exploit_vertex_deployment_resource_pool_as_sa` and `exploit_vertex_tuning_job_as_sa`
 
 ---

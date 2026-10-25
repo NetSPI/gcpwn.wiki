@@ -105,7 +105,7 @@ Run everything once:
 modules run enum_google_workspace
 ```
 
-`enum_google_workspace` prints an up‑front status line (`customer=..., impersonating=...`) and a **resume token** (interrupt-safe — resume with `--resume <token>`). If no tenant resolves, it prints one actionable pointer instead of a wall of 403s. Google Drive is **opt-in** and off by default (per-user, can be large); add `--download-google-drive` to run `enum_drive --all-users --download` as an extra phase after the 8 directory enumerators:
+`enum_google_workspace` prints an up‑front status line (`customer=..., impersonating=...`) and a **resume token** (interrupt-safe — resume with `--resume <token>`). If no tenant resolves, it prints one actionable pointer instead of a wall of 403s. Google Drive is **opt-in** and off by default (per-user, can be large); add `--download-google-drive` to run `enum_drive --all-users --download` as an extra phase after the 8 Workspace enumerators:
 
 ```
 modules run enum_google_workspace --download-google-drive   # enum all 8 modules + Drive for every cached user
@@ -212,17 +212,17 @@ output directory. Use this in a lab to generate and study those detections.
 When a **service account successfully impersonates an admin**, GCPwn records that it holds domain‑wide delegation to the tenant (the `workspace_delegations` table). OpenGraph then emits:
 
 - a **`GoogleWorkspaceTenant`** node (`workspace_tenant:C0xxxxxxx`),
-- **`DOMAIN_WIDE_DELEG`** edges from the service‑account node to **every user** it can impersonate,
-- **`DELEGATES_INTO`** (SA → tenant) and **`WORKSPACE_MEMBER`** (user → tenant) edges,
+- **`DomainWideDelegateTo`** edges from the service‑account node to **every user** it can impersonate,
+- **`DelegatesInto`** (SA → tenant) and **`WorkspaceMember`** (user → tenant) edges,
 
-on top of the existing workspace principal edges (`GOOGLE_MEMBER_OF`, and `CAN_IMPERSONATE`/`CAN_RESET_PASSWORD` from super‑admin role assignments). Build it with `modules run process_og_gcpwn_data` after enumerating.
+on top of the existing workspace principal edges (`MemberOf`, and `CanImpersonate`/`CanResetPassword` from super‑admin role assignments). Build it with `modules run process_og_gcpwn_data` after enumerating.
 
 Two more Workspace exposure paths land in the same graph:
 
-- **Self‑join‑open groups** (`enum_group_settings`) → a **`CAN_JOIN`** edge into each open group from `GCPAllUsers` (anyone‑can‑join) or a per‑tenant **`PrincipalsInOrg`** node (all‑in‑domain‑can‑join) — a principal who can self‑join inherits everything the group holds.
-- **Public / anyone‑with‑link Drive files** (`enum_drive`) → a **`GoogleDriveFile`** node with a **`CAN_READ`** edge from `GCPAllUsers` (anonymous), tying Drive data exposure into the same graph as public buckets.
+- **Self‑join‑open groups** (`enum_group_settings`) → a **`CanJoin`** edge into each open group from `GCPAllUsers` (anyone‑can‑join) or a per‑tenant **`PrincipalsInOrg`** node (all‑in‑domain‑can‑join) — a principal who can self‑join inherits everything the group holds.
+- **Public / anyone‑with‑link Drive files** (`enum_drive`) → a **`GoogleDriveFile`** node with a **`CanRead`** edge from `GCPAllUsers` (anonymous), tying Drive data exposure into the same graph as public buckets.
 
-This makes the takeover chain a first‑class path in BloodHound: **service account (maybe only a GCP viewer) → `DOMAIN_WIDE_DELEG` → super‑admin user → GCP resources** — a pivot that never appears in GCP IAM alone. These additions are purely additive and only appear once a delegation is proven (graphs without Workspace data are unchanged).
+This makes the takeover chain a first‑class path in BloodHound: **service account (maybe only a GCP viewer) → `DomainWideDelegateTo` → super‑admin user → GCP resources** — a pivot that never appears in GCP IAM alone. These additions are purely additive and only appear once a delegation is proven (graphs without Workspace data are unchanged).
 
 ---
 

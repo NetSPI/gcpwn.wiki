@@ -111,7 +111,7 @@ The three category keywords: `all` (everything in both groups below), `metadata`
 | Category | Tokens |
 | --- | --- |
 | `metadata` | `function_env`, `cloudbuild_builds`, `composer_configs`, `cloudtasks_requests`, `cloudrun_revision_env`, `clouddns_record_sets` |
-| `content` | `buckets`, `function_source`, `secrets`, `firestore_data`, `bigquery_tables`, `compute_serial`, `compute_screenshot`, `artifactregistry_files`, `batch_scripts`, `apikeys_content` |
+| `content` | `buckets`, `function_source`, `secrets`, `firestore_data`, `bigquery_tables`, `compute_serial`, `compute_screenshot`, `compute_user_data`, `artifactregistry_files`, `batch_scripts`, `apikeys_content` |
 | explicit-only | `compute_artifacts` — a heavy full compute-instance artifact dump, intentionally **excluded** from `all`/`content`; request it by name to run it. |
 
 ## Output Location

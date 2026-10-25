@@ -72,14 +72,12 @@ from google.cloud import scheduler_v1
 from gcpwn.core.resource import GcpListResource
 from gcpwn.core.utils.module_helpers import (
     extract_path_segment,
-    resolve_regions_from_module_data,
+    region_resolver_for,
 )
 
-
-def resolve_locations(session, args) -> list[str]:
-    return resolve_regions_from_module_data(
-        session, args, service="cloudscheduler", discovery=("cloudscheduler", "v1")
-    )
+# Factory builds the region resolver: (service, discovery tuple) — queries the live
+# locations API first, then falls back to the static region list.
+resolve_locations = region_resolver_for("cloudscheduler", ("cloudscheduler", "v1"))
 
 
 class CloudSchedulerJobsResource(GcpListResource):
@@ -140,9 +138,8 @@ Hooks you typically override:
 
 ```python
 from gcpwn.core.utils.enum_framework import (
-    REGION, Component, build_extra_args, component_args, run_components,
+    Component, REGION, parse_enum_args, run_components,
 )
-from gcpwn.core.utils.service_runtime import parse_component_args
 from gcpwn.modules.gcp.cloudscheduler.utilities.helpers import (
     CloudSchedulerJobsResource, resolve_locations,
 )
@@ -153,8 +150,17 @@ COMPONENTS = [
               supports_iam=False,
               manual_id_arg="job_ids",
               manual_template=("projects", "{project_id}", "locations", 0, "jobs", 1),
+              manual_error="Invalid job ID format. Use LOCATION/JOB_ID or projects/PROJECT_ID/locations/LOCATION/jobs/JOB_ID.",
               manual_help="Job IDs as LOCATION/JOB_ID or full projects/.../jobs/... names."),
 ]
+
+
+def _parse_args(user_args):
+    return parse_enum_args(
+        user_args, COMPONENTS,
+        description="Enumerate Cloud Scheduler resources",
+        region_label="Cloud Scheduler locations",
+    )
 
 
 def run_module(user_args, session):
@@ -219,8 +225,11 @@ Three registries (plus optional `enum_all` wiring) must agree:
 
 `gcpwn/modules/everything/enumeration/enum_all.py` drives both a parallel
 orchestrator and a sequential path off one declarative `_SERVICES`
-`ServiceSpec` table. Adding a service touches **four** spots — all must get the
-new `--flag`:
+`ServiceSpec` table. Adding a service is **two required edits** (`_SERVICES`,
+`_PARALLEL_SERVICES`), **one optional** (`_MODULE_TOKEN_ALIASES`), plus keeping
+the human-label map in sync. Services are selected via `--modules` tokens — there
+are no per-service CLI flags — so the "flag name" below is just the canonical token
+string, not a registered argparse flag:
 
 1. **`_SERVICES`** — add a `ServiceSpec` row:
    ```python
@@ -234,9 +243,9 @@ new `--flag`:
      forwarded. Use `get=False` for non-region custom modules that have no
      `--get` (e.g. `cloud_billing`, `cloud_shell`, `cloud_logging`).
    - `opt_in=True` — the service **never** runs under a bare `enum_all`; it runs
-     **only** when its gate flag is passed. Cloud Asset Inventory
-     (`--asset-inventory`) is the example: bare `enum_all` skips it,
-     `enum_all --asset-inventory` runs everything **plus** it (additive).
+     **only** when its `--modules` token is passed. Cloud Asset Inventory is the
+     example: bare `enum_all` skips it, `enum_all --modules asset-inventory` runs
+     everything **plus** it (additive).
 2. **`_PARALLEL_SERVICES`** — add `("cloud_scheduler", "--cloud-scheduler")`
    (the gate-key attr → its canonical flag name). This is now the **single source of
    truth**: the sequential parser's `set_defaults`, `_ALL_GATE_KEYS`, the derived

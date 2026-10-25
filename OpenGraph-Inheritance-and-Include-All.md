@@ -7,10 +7,22 @@ This page covers the two flags that most change OpenGraph size and shape:
 
 ## TLDR
 
-| Flag | Default | What It Does | Typical Impact |
-| --- | --- | --- | --- |
-| `--expand-inherited` | Off | Fans ancestor (org/folder) IAM bindings DOWN to every descendant scope, materializing a per-descendant binding node tagged `#src:<source>` | More reachable target scope from inherited bindings |
-| `--include-all` | Off | Keeps generic IAM binding edges, not only high-signal dangerous-rule edges | Much denser graph and more noise |
+This page focuses on `--expand-inherited` and `--include-all`, but they sit
+inside the full set of graph-shaping knobs. All are **off by default** except
+`--edge-categories`, whose default is `priv_escalation` (plus
+`CAN_READ_SECRET_DATA`, which is always on). None of these flags is required —
+a bare run builds the high-signal privilege-escalation graph.
+
+| Flag | Default | What It Does |
+| --- | --- | --- |
+| `--expand-inherited` | Off | Fans org/folder bindings **down** to every descendant folder/project so inherited grants draw real edges at descendants. Each descendant gets its **own** binding node with a `#src:<source>` provenance suffix. |
+| `--edge-categories` | `priv_escalation` (+ `CAN_READ_SECRET_DATA`, always on) | Comma-separated edge categories to include from the rule file. `sensitive_resource_access` (KMS decrypt/sign, BigQuery exfil, Cloud SQL, API keys, Workstations, DeveloperConnect) and `storage_read_access` (`CAN_READ_STORAGE_OBJECT` — high edge volume) are opt-in. Pass `all` for every category. |
+| `--include-resource-iam` | Off | Shows the resource-only setIamPolicy edges hidden by default (setIamPolicy on buckets/compute instances/KMS keys/Cloud Run services+jobs+functions) **and** the `ROLE_OWNER`/`ROLE_EDITOR` fan-out to non-identity resources. Hidden by default because reaching the attached SA still needs `actAs` (already captured by the `*_AS_SA` edges). |
+| `--include-all` | Off | Keeps generic (non-escalation) IAM binding edges and the `include_all_only` rules (currently just `CAN_CREATE_SA_OIDC_TOKEN`). Does **not** by itself reveal resource-only setIamPolicy edges — use `--include-resource-iam` for those. |
+| `--cond-eval` | Off | Narrows conditioned grants using recognised `resource.name`/`resource.type` CEL predicates (conservative; a condition it can't fully parse is left un-narrowed, never dropped). |
+| `--deny-policies` | Off | Applies IAM v2 Deny Policies as a final allow-minus-deny filter (needs deny policies collected by `enum_gcp_policy_bindings`). |
+| `--low-memory` | Off | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output (the single-permission pass is not streamed). |
+| `--exclude-service-agents` | Off | Drops Google-managed service-agent nodes and their edges from the output before persistence. |
 
 ## `--expand-inherited`
 
@@ -36,7 +48,7 @@ source first then condition (see
 [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)):
 
 ```
-iambinding:roles/owner@projects/example-proj#src:<source-scope>#cond:<hash>
+iambinding:roles/owner@project:PROJECT_ID#src:<source-scope>#cond:<hash>
 ```
 
 ```bash
@@ -50,12 +62,18 @@ Typical use cases:
 
 ## `--include-all`
 
-By default the pipeline collapses dangerous `CAN_*` relationships into the
-high-signal built-in edges (e.g. `ROLE_OWNER`/`ROLE_EDITOR`) and trims the
-generic binding edges. Use `--include-all` when you want broader IAM relationship
-coverage — it keeps the generic IAM binding edges instead of collapsing them, so
-you can see all bindings attached to `user:alice@example.com` even where the
-binding does not lead to privilege escalation.
+By default the pipeline **keeps** the dangerous rule edges (and collapses a grant
+via `roles/owner` / `roles/editor` into a single `ROLE_OWNER` / `ROLE_EDITOR`
+edge) but **trims** the generic, non-escalation IAM binding edges. Use
+`--include-all` when you want broader IAM relationship coverage — it keeps those
+generic binding edges too, so you can see all bindings attached to
+`user:alice@example.com` even where the binding does not lead to privilege
+escalation. It also surfaces the `include_all_only` rules (currently just
+`CAN_CREATE_SA_OIDC_TOKEN`).
+
+`--include-all` does **not** by itself reveal the resource-only setIamPolicy
+edges (bucket/compute/KMS/Cloud Run) — those stay hidden until you pass
+`--include-resource-iam`.
 
 ```bash
 modules run process_og_gcpwn_data --include-all --reset --out Bloodhound_Output
@@ -78,7 +96,9 @@ This is maximum coverage and maximum noise.
 
 1. Start with default mode for fast triage and `--expand-inherited` to get the best results.
 2. Add `--include-all` only when you explicitly need exhaustive graph relationships.
-3. Add `--cond-eval` only when exercising conditional behavior paths. Note that
-   conditioned bindings are emitted with a `#cond:<hash>` suffix regardless of the
-   flag, and `--cond-eval` does not change output today (see
-   [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)).
+3. Add `--cond-eval` to apply IAM-condition scoping — it narrows conditioned grants
+   to the resources matching recognized `resource.name` / `resource.type` predicates
+   (conservative; it never drops a half-understood condition). Conditioned bindings
+   are emitted with a `#cond:<hash>` suffix regardless of the flag; `--cond-eval`
+   changes *which resources* those grants reach. See
+   [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).

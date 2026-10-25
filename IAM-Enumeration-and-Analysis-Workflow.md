@@ -2,6 +2,10 @@
 
 This is the recommended path if your goal is permission mapping and escalation-path analysis.
 
+> **Prerequisite:** launch gcpwn, create/select a workspace, and load a credential first —
+> see [Getting Started](Getting-Started) and [Authentication Reference](Authentication-Reference).
+> The commands below are typed at the gcpwn interactive prompt.
+
 ## Step 1: Enumerate resources and policy bindings
 
 ```bash
@@ -58,7 +62,7 @@ modules run enum_asset_inventory --scope organizations/ORG_ID
 ```
 
 `--scope` accepts `projects/<id>`, `folders/<id>`, or `organizations/<id>` (defaults to the
-current project). Inside `enum_gcp` this is opt-in — add `--asset-inventory` to run it in
+current project). Inside `enum_gcp` this is opt-in — add `--modules asset-inventory` (aliases `cai`/`asset`) to run it in
 addition to everything else.
 
 ## Step 2: Process IAM bindings into principal-centric summaries
@@ -100,6 +104,16 @@ modules run process_og_gcpwn_data --expand-inherited --reset --out ./bh_out
 
 Key behaviors:
 
+- By default a bare `process_og_gcpwn_data` builds a high-signal PRIVILEGE-ESCALATION
+  graph: all `priv_escalation` rule edges (SA impersonation, IAM-modification on identity
+  scopes, and the compute/serverless/ML code-execution-as-SA combos), the collapsed
+  `ROLE_OWNER`/`ROLE_EDITOR` edges, plus the single data-read edge `CAN_READ_SECRET_DATA`.
+  Other sensitive reads (KMS decrypt/sign, BigQuery/Storage-Read-API exfil, Cloud SQL,
+  API-key strings, Workstation/DeveloperConnect tokens) are opt-in via
+  `--edge-categories priv_escalation,sensitive_resource_access` (or `--edge-categories all`
+  to also add high-volume `CAN_READ_STORAGE_OBJECT`). Resource-only setIamPolicy edges
+  (bucket/compute/KMS/Cloud Run) and the owner/editor fan-out to non-identity resources are
+  trimmed by default — add `--include-resource-iam` to reveal them.
 - `--expand-inherited` fans ancestor (org/folder) bindings **down** to every descendant
   scope. Each descendant binding node gets a `@<scope>#src:<source>` provenance suffix and
   its own dangerous edges. Without it, an ancestor binding stays attached to the ancestor
@@ -114,5 +128,33 @@ You can also build the graph directly from a Cloud Asset Inventory export file w
 `--cai-file <export>` (no prior enumeration / no SQLite); that output is exported but not
 persisted to the workspace.
 
-Then import JSON into BloodHound CE.
+Then import the JSON into BloodHound CE — see [OpenGraph Overview and Usage](OpenGraph-Overview-and-Usage) for the output location and the import procedure.
+
+## Step 5: Analyze attack paths offline
+
+BloodHound CE's UI struggles with very large graphs. `process_og_attack_paths` does
+PMapper-style pathfinding directly over the exported OpenGraph JSON — point `--graph-json`
+at either a single JSON file **or** a split-JSON directory.
+
+```bash
+# Every way any principal can reach roles/owner ON THE ORG ITSELF (not owner inherited into child projects):
+modules run process_og_attack_paths --graph-json <graph.json | split_json_dir/> \
+  --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --all-paths
+
+# Owner on a specific project AND everything under it (inherited targets included; drop --exact-scope):
+modules run process_og_attack_paths --graph-json <graph.json> --to-role roles/owner --at-scope projects/PROJECT_ID
+
+# Who can reach a specific service account (exclude Google service agents as noisy sources):
+modules run process_og_attack_paths --graph-json <graph.json> \
+  --to-sa CRED_NAME@PROJECT_ID.iam.gserviceaccount.com --exclude-service-agents --all-paths
+
+# Confirm what a selector matched before searching, and inspect the graph:
+modules run process_og_attack_paths --graph-json <graph.json> --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --list-targets
+modules run process_og_attack_paths --graph-json <graph.json> --stats
+```
+
+On large graphs this prints stderr progress (`[*] Loading graph...`,
+`[*] Enumerating all paths...`, `    searching: N/BUDGET expansions`) so a long run is
+visibly working, not stuck. `--json` keeps stdout a single parseable document (progress
+stays on stderr).
 

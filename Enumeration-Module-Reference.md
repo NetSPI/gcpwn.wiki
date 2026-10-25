@@ -115,7 +115,8 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
 | Flag(s) | Description | Details |
 | --- | --- | --- |
 | `--modules` | **Pick which services to run** (comma/space separated tokens). Omit to run EVERY service. Accepts short names (`storage`, `iam`, `bq`, `gke`, `secrets`, `compute`, …) or full names (`cloud-storage`). Replaces the old per-service flags. | e.g. `--modules storage,iam gke` |
-| `--list-modules` | Print every `--modules` service token (with aliases) and exit. | `store_true` |
+| `--dont-modules`, `--exclude-modules` | **Run everything EXCEPT** the named services (same tokens as `--modules`). Use alone to run all-but-a-few; if a service is named in both `--modules` and `--dont-modules`, exclusion wins. Composes with `--filter-enabled-services` and `--parallel-services`. | e.g. `--dont-modules storage,gke` |
+| `--list-modules` | Print every `--modules` / `--dont-modules` service token (with aliases) and exit. | `store_true` |
 | `--filter-enabled-services`, `--filter-enabled` | Probe each project's ENABLED APIs (serviceusage) ONCE, then enumerate ONLY the services whose API is enabled instead of brute-forcing all ~40. Falls back to running everything for a project when the probe is denied/empty. Composes with `--modules` (intersection). | `store_true` |
 | `--skip-resource-manager`, `--no-enum-resources` | Skip Resource Manager discovery: do NOT (re-)enumerate projects/folders/orgs; reuse the already-cached hierarchy. Use when it is unchanged since a prior (slow) run. | `store_true` |
 | `--parallel-services` | Enumerate services concurrently across projects with N workers (default `1` = sequential). Prints a resume token at start. | int, default `1` |
@@ -267,7 +268,7 @@ modules run enum_google_workspace --impersonate admin@WORKSPACE_NAME
   - Also enumerates **IAM deny policies** (IAM v2 Policies API) for each org/folder/project scope into `iam_deny_policies` — see [IAM Enumeration & Analysis Workflow](IAM-Enumeration-and-Analysis-Workflow#iam-deny-policies).
   - Reads from cached workspace resource tables; previously enumerated resources can still be included.
   - Uses Cloud Asset Inventory when available.
-  - Falls back to per-service APIs for Storage, BigQuery, Compute, Functions, Secrets, KMS, Run, Pub/Sub, Spanner, Service Directory, Cloud Tasks, and Artifact Registry.
+  - Falls back to per-service APIs for Storage, BigQuery, Compute, Functions, Secrets, KMS, Run, Pub/Sub, Service Directory, Cloud Tasks, and Artifact Registry.
 
 Cache behavior note:
 - `enum_all` allowlists control which service modules run, but `enum_gcp_policy_bindings` operates on cached resources already in the workspace DB.
@@ -552,22 +553,22 @@ Flags shared across most enumeration modules:
 
 - **Service Group:** `Cloud DNS`
 - **What It Does:** Enumerates Cloud DNS managed zones (project-scoped) and their record sets. Record sets map internal hostnames/IPs and can surface dangling records for subdomain takeover; `--download` writes per-zone CSV-style record files.
-- **Key Flags:** Component selectors `--zones` / `--record_sets`; manual `--zone-names`; `--record-type` filter (A/CNAME/TXT); `--get`; `--iam` (zones); `--download`. Run `modules run enum_clouddns -h` for full options.
+- **Key Flags:** Component selectors `--zones` / `--record-sets`; manual `--zone-names`; `--record-type` filter (A/CNAME/TXT); `--get`; `--iam` (zones); `--download`. Run `modules run enum_clouddns -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_clouddns --zones --record_sets --record-type A --download
-  gcpwn --module enum_clouddns --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --zones --record_sets --record-type A --download
+  modules run enum_clouddns --zones --record-sets --record-type A --download
+  gcpwn --module enum_clouddns --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --zones --record-sets --record-type A --download
   ```
 
 #### `enum_cloudfunctions`
 
 - **Service Group:** `Cloud Functions`
-- **What It Does:** Enumerates Cloud Functions (v1/v2) across regions, capturing each function's runtime service account, HTTPS trigger URL, and state. `--download` pulls the deployed source bundle, `--external-curl` probes function URLs for anonymous invocation.
-- **Key Flags:** Component selector `--functions`; manual `--function-names`; region scope `--v1-regions` / `--v2-regions` / `--v1v2-regions` | `--regions-list` | `--regions-file`; `--get`; `--iam`; `--download` (source bundles, `--output` dir); `--external-curl`. Run `modules run enum_cloudfunctions -h` for full options.
+- **What It Does:** Enumerates Cloud Functions (v1/v2) across regions, capturing each function's runtime service account, HTTPS trigger URL, and state. `--download` pulls the deployed source bundle.
+- **Key Flags:** Component selector `--functions`; manual `--function-names`; region scope `--v1-regions` / `--v2-regions` / `--v1v2-regions` | `--regions-list` | `--regions-file`; `--get`; `--iam`; `--download` (source bundles, `--output` dir). Run `modules run enum_cloudfunctions -h` for full options.
 - **Example:**
   ```bash
-  modules run enum_cloudfunctions --functions --v1v2-regions --download --external-curl
-  gcpwn --module enum_cloudfunctions --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --functions --v1v2-regions --download --external-curl
+  modules run enum_cloudfunctions --functions --v1v2-regions --download
+  gcpwn --module enum_cloudfunctions --workspace WORKSPACE_NAME --cred CRED_NAME --current-project --functions --v1v2-regions --download
   ```
 
 #### `enum_cloudrun`
@@ -618,7 +619,7 @@ Flags shared across most enumeration modules:
 
 - **Service Group:** `Cloud Storage`
 - **What It Does:** Enumerates Cloud Storage HMAC keys, buckets, and their blobs (standard API or HMAC/XML access mode), and can download blob contents. HMAC key secrets and bucket contents are prime loot; recovered HMAC credentials enable S3-compatible bucket access outside normal IAM.
-- **Key Flags:** Component selectors `--hmac_keys` / `--buckets` / `--blobs`; manual `--access-keys` / `--bucket-names` / `--blob-names`(`-file`); HMAC access via `--access-id` + `--hmac-secret` (and `--list-hmac-secrets`); `--get`; `--iam` (buckets); `--download` with `--output` / `--file-size` / `--good-regex` / `--time-limit` / `--threads`. Run `modules run enum_cloudstorage -h` for full options.
+- **Key Flags:** Component selectors `--hmac-keys` / `--buckets` / `--blobs`; manual `--access-keys` / `--bucket-names` / `--blob-names`(`-file`); HMAC access via `--access-id` + `--hmac-secret` (and `--list-hmac-secrets`); `--get`; `--iam` (buckets); `--download` with `--output` / `--file-size` / `--good-regex` / `--time-limit` / `--threads`. Run `modules run enum_cloudstorage -h` for full options.
 - **Example:**
   ```bash
   modules run enum_cloudstorage --buckets --blobs --download --good-regex '.*\.(env|json|pem)$' --output loot/
@@ -892,7 +893,7 @@ Flags shared across most enumeration modules:
 #### `enum_oracledatabase`
 
 - **Service Group:** `Oracle Database`
-- **What It Does:** Enumerates Oracle Database@Google Cloud resources: Autonomous Databases, Exadata infrastructures, and VM clusters per region. Surfaces database connection strings and the sensitive-access edge `GENERATE_ORACLE_AUTONOMOUS_DB_WALLET` (generates an mTLS wallet that grants direct DB access). Useful for assessing cross-cloud data paths and SA permissions on Oracle infra.
+- **What It Does:** Enumerates Oracle Database@Google Cloud resources: Autonomous Databases, Exadata infrastructures, and VM clusters per region. Surfaces database connection strings and the catalogued sensitive-access technique `GENERATE_ORACLE_AUTONOMOUS_DB_WALLET` (generates an mTLS wallet that grants direct DB access; catalogued as a technique, not emitted as an OpenGraph edge). Useful for assessing cross-cloud data paths and SA permissions on Oracle infra.
 - **Key Flags:** `--autonomous-databases`; `--exadata-infras`; `--vm-clusters`; region scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam`; `--get`. Run `modules run enum_oracledatabase -h` for full options.
 - **Example:**
   ```bash
@@ -969,7 +970,7 @@ Flags shared across most enumeration modules:
 #### `enum_securesourcemanager`
 
 - **Service Group:** `Secure Source Manager`
-- **What It Does:** Enumerates Secure Source Manager instances and their repositories per region. SSM is a GCP-managed private Git hosting service; repositories here can contain source code, pipelines, and secrets. The `READ_DEVELOPERCONNECT_GIT_READ_TOKEN` edge fires when the caller can read SSM repository read tokens.
+- **What It Does:** Enumerates Secure Source Manager instances and their repositories per region. SSM is a GCP-managed private Git hosting service; repositories here can contain source code, pipelines, and secrets. (This module enumerates SSM resources; it does not emit a dedicated OpenGraph edge.)
 - **Key Flags:** `--instances`; `--repositories` (requires `--instances`); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--instance-ids` / `--instance-ids-file` (manual ids); `--iam`; `--get`. Run `modules run enum_securesourcemanager -h` for full options.
 - **Example:**
   ```bash
@@ -1057,7 +1058,7 @@ Flags shared across most enumeration modules:
 #### `enum_vmwareengine`
 
 - **Service Group:** `VMware Engine`
-- **What It Does:** Enumerates VMware Engine private clouds, clusters within each private cloud, and HCX activation keys. Private clouds expose NSX-T and vCenter credentials via `showNsxCredentials` / `showVcenterCredentials` — these are the sensitive-access edges `READ_VMWARE_NSX_CREDENTIALS` and `READ_VMWARE_VCENTER_CREDENTIALS` that fire when the caller holds those permissions. See [Sensitive Data Access](#user-content-sensitive-data-access) in the Exploit Reference for the manual retrieval steps.
+- **What It Does:** Enumerates VMware Engine private clouds, clusters within each private cloud, and HCX activation keys. Private clouds expose NSX-T and vCenter credentials via `showNsxCredentials` / `showVcenterCredentials` — documented sensitive-access techniques (`READ_VMWARE_NSX_CREDENTIALS`, `READ_VMWARE_VCENTER_CREDENTIALS`) that a caller holding those permissions can use manually; they are catalogued, not emitted as OpenGraph edges. See [Sensitive Data Access](Exploit-Module-Reference#user-content-sensitive-data-access) in the Exploit Reference for the manual retrieval steps.
 - **Key Flags:** `--private-clouds`; `--clusters` (requires `--private-clouds`); `--hcx-activation-keys` (requires `--private-clouds`); `--iam`; `--get`. Note: global-scope service (no region fan-out). Run `modules run enum_vmwareengine -h` for full options.
 - **Example:**
   ```bash

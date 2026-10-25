@@ -2,18 +2,23 @@
 
 This page documents the interactive workspace menu and command groups you use after startup.
 
+> **Note on "workspace":** here it means the local gcpwn session/credential container (the
+> named store you create at startup). That is distinct from **Google Workspace**, the SaaS
+> tenant covered by the enumeration section lower on this page.
+
 If you are still setting up credentials, start with [Authentication Reference](Authentication-Reference) first.
 
 ## Command Map
 
 | Command Group | Purpose | Common Subcommands |
 | --- | --- | --- |
-| `creds` | Inspect/swap/update credentials | `list`, `info`, `tokeninfo`, `set`, `add`, `update`, `swap` |
+| `creds` | Inspect/swap/update credentials | `list`, `info`, `tokeninfo`, `update`, `add`, `replace`, `swap` |
 | `modules` | Discover and execute modules | `list`, `search`, `info`, `run` |
 | `projects` | Manage project targeting | `list`, `add`, `set`, `rm` |
 | `folders`, `orgs` | Print hierarchy views | `list` |
 | `data` | Export/query/wipe local SQLite data | `export`, `sql`, `wipe-service` |
 | `configs` | Workspace runtime defaults | `list`, `set`, `unset`, `regions list` |
+| `workspace` | Target a Google Workspace tenant / admin subject for DWD | `list`, `add`, `swap`, `remove` |
 | `delegation` | Explore SA delegation chains in the IAM graph | `list`, `routes`, `explore` |
 | `gcloud`, `bq`, `gsutil` | Pass-through cloud CLI execution | `<tool> <args...>` |
 | `help`, `?`, `exit`, `quit` | Session control | n/a |
@@ -136,12 +141,14 @@ creds update --delegates INTERMEDIATE_SA_EMAIL
 | `regions` | Preferred region list | comma-separated regions | empty |
 | `zones` | Preferred zone list | comma-separated zones | empty |
 | `workspace_customer_id` | Directory customer ID (`directoryCustomerId`, e.g. `C0xxxxxxx`) used to scope Google Workspace enumeration | string | empty |
+| `workspace_admin_subject` | Workspace admin to impersonate for service-account domain-wide delegation | admin email | empty |
 
-> Note: `configs set`/`unset` currently wires through `std_output_format`, `projects`,
-> `regions`, `zones`, and `workspace_customer_id`. The Workspace admin subject used
-> for service-account domain-wide delegation lives on the workspace config
-> (`workspace_admin_subject`) and is most reliably supplied per-run via the
-> `--impersonate <admin@domain>` module flag (see Google Workspace Enumeration below).
+> Note: `configs set`/`unset` wires through `std_output_format`, `projects`,
+> `regions`, `zones`, `workspace_customer_id`, and `workspace_admin_subject`. The
+> Workspace admin subject used for service-account domain-wide delegation can be
+> persisted on the workspace config (`configs set workspace_admin_subject <admin@domain>`,
+> or `workspace add --admin`) or overridden per-run via the `--impersonate <admin@domain>`
+> module flag (see Google Workspace Enumeration below).
 
 ## Google Workspace Enumeration
 
@@ -209,7 +216,7 @@ data sql --db service "SELECT * FROM workspace_groups LIMIT 20"
 ### Build OpenGraph output
 
 ```bash
-modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output.json
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
 ### Export reporting artifacts

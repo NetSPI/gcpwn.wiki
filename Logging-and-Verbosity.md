@@ -31,10 +31,10 @@ modules run enum_cloudstorage --buckets -v
 What the extra `[DEBUG]` lines look like (fake data):
 
 ```text
-[DEBUG] Listing buckets for project :: project_id='prod-project-123'
+[DEBUG] Listing buckets for project :: project_id='PROJECT_ID'
 [DEBUG] storage.buckets.list returned :: count=42 page_token=None
-[DEBUG] testIamPermissions on bucket :: bucket='acme-backups' permissions=['storage.objects.get', 'storage.objects.list']
-[*] prod-project-123: 42 bucket(s), 3 externally/publicly exposed
+[DEBUG] testIamPermissions on bucket :: bucket='BUCKET_NAME' permissions=['storage.objects.get', 'storage.objects.list']
+[*] PROJECT_ID: 42 bucket(s), 3 externally/publicly exposed
 ```
 
 `-v` is forwarded automatically to sub-modules — e.g. `enum_all -v` runs every service enumerator (and the trailing Google Workspace phase) in verbose mode.
@@ -60,13 +60,13 @@ Columns: name | location | public | storage_class
 Rows: showing 2 of 2
 
 - item 1
-    name: acme-backups
+    name: BUCKET_NAME
     location: US
     public: yes
     storage_class: STANDARD
 
 - item 2
-    name: acme-logs
+    name: BUCKET_NAME_2
     location: EU
     public: no
     storage_class: NEARLINE
@@ -78,8 +78,8 @@ Rows: showing 2 of 2
 +--------------+----------+--------+---------------+
 |     Name     | Location | Public | Storage_class |
 +--------------+----------+--------+---------------+
-| acme-backups |    US    |  yes   |    STANDARD   |
-|  acme-logs   |    EU    |   no   |    NEARLINE   |
+| BUCKET_NAME |    US    |  yes   |    STANDARD   |
+|  BUCKET_NAME_2   |    EU    |   no   |    NEARLINE   |
 +--------------+----------+--------+---------------+
 ```
 
@@ -95,7 +95,7 @@ Live output is prefix-tagged so it is easy to skim or grep:
 | `[***]` | In-line progress counter (e.g. blobs processed) |
 | `[DEBUG]` | Verbose detail — **only** with `-v` / `--debug` |
 | `[START_MODULE]` / `[END_MODULE]` | Module run boundaries (also written to the history log) |
-| `[DOWNLOAD]` | One line per file pulled to disk |
+| `[DOWNLOAD]` | One line per Google Drive file pulled to disk (`enum_drive`) |
 
 Grep examples:
 
@@ -116,17 +116,17 @@ gcpwn_output/<workspace>/tool_logs/history_log.txt
 Each run writes a `[START_MODULE]` / `[END_MODULE]` boundary (with the project id when the module is per-project), so you can reconstruct exactly what you ran and when:
 
 ```text
-[2026-01-02 14:31:02] [START_MODULE] Entering enum_iam module for prod-project-123...
-[2026-01-02 14:31:07] [END_MODULE] Exiting enum_iam module for prod-project-123...
-[2026-01-02 14:31:07] [START_MODULE] Entering enum_cloudstorage module for prod-project-123...
-[2026-01-02 14:31:44] [END_MODULE] Exiting enum_cloudstorage module for prod-project-123...
+[2026-01-02 14:31:02] [START_MODULE] Entering enum_iam module for PROJECT_ID...
+[2026-01-02 14:31:07] [END_MODULE] Exiting enum_iam module for PROJECT_ID...
+[2026-01-02 14:31:07] [START_MODULE] Entering enum_cloudstorage module for PROJECT_ID...
+[2026-01-02 14:31:44] [END_MODULE] Exiting enum_cloudstorage module for PROJECT_ID...
 ```
 
 This is GCPwn's own activity trail — useful for reporting ("here is every action the assessment took") and for correlating against the target's Cloud Audit Logs.
 
 ## Download audit records
 
-Every file pulled to disk (Cloud Storage blobs, Drive files, secrets, serial output, ...) emits a single greppable `[DOWNLOAD]` line, so you can enumerate exactly what left the target:
+Every Google Drive file pulled to disk (`enum_drive`) emits a single greppable `[DOWNLOAD]` line, so you can enumerate exactly which Drive files left the target. (GCP data-plane downloads — Cloud Storage blobs, secrets, serial output, function source, etc. — are reported with ordinary `[*]` info lines, not `[DOWNLOAD]`.)
 
 ```text
 [DOWNLOAD] downloader=user@CLIENT_DOMAIN file='q3-financials.xlsx' id=1AbC...xyz exposure=anyone_with_link owner=owner@CLIENT_DOMAIN bytes=48213 -> gcpwn_output/PROD/downloads/drive/user@CLIENT_DOMAIN/q3-financials.xlsx

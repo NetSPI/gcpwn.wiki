@@ -2,6 +2,11 @@
 
 Use this page for SQL queries, export commands, and wipe operations against local workspace data.
 
+> These are **gcpwn REPL** commands (typed at the interactive prompt after launching
+> `python -m gcpwn`), and they read data already collected by enumeration. Run
+> `enum_all`/`enum_gcp` first (see [Getting Started](Getting-Started)) — against an empty
+> workspace these queries return nothing.
+
 ## Query Data (SQL)
 
 ```bash
@@ -36,7 +41,7 @@ component of `enum_memorystore`) follow the same per-service table convention.
 Inventory scan **upserts into the shared tables** other modules already use
 (`iam_allow_policies`, `abstract_tree_hierarchy`, `iam_service_accounts`/`keys`/`roles`,
 `cloudcompute_instances`, WIF pools/providers). It is opt-in inside `enum_all`
-(`enum_all --asset-inventory`).
+(`enum_all --modules asset-inventory`).
 
 ## Export Data
 
@@ -86,7 +91,7 @@ Without `--yes`, GCPwn prompts for confirmation.
 Default export root:
 
 ```text
-gcpwn_output/<workspace_slug>/exports/
+gcpwn_output/<workspace_id>_<workspace_name_slug>/exports/data/
 ```
 
 Typical files:

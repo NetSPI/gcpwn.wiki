@@ -29,7 +29,7 @@
 - [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)
 - [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All)
 - [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
-- [OpenGraph - AI Agent Reference](OpenGraph-AI-Agent-Reference)
+- [OpenGraph - Developer Reference](OpenGraph-Developer-Reference)
 
 ## Development and Operations
 

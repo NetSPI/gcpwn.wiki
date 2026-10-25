@@ -4,6 +4,17 @@ If you are new to GCPwn, read [Getting Started](Getting-Started) first.
 
 This page is the canonical authentication reference for GCPwn. It covers each auth mode, setup patterns, startup syntax, and in-workspace credential operations.
 
+> **Quickest start (ADC).** If you just want to get going with your own `gcloud` login:
+> ```bash
+> gcloud auth application-default login      # in your OS shell
+> gcloud config set project PROJECT_ID
+> ```
+> then launch gcpwn and, at its prompt, run `adc CRED_NAME` (or `creds add CRED_NAME --type adc`).
+> The other modes below cover harvested tokens, SA keys, impersonation chains, and Workspace DWD.
+
+Acronyms used below: **ADC** = Application Default Credentials; **IMDS** = instance metadata
+service; **SSRF** = server-side request forgery; **DWD** = domain-wide delegation.
+
 ## Table of Contents
 
 - [Auth Modes at a Glance](#user-content-auth-modes-at-a-glance)
@@ -119,7 +130,10 @@ Run an unauthenticated module directly — no workspace or credential needed:
 
 ```bash
 gcpwn --module unauth_apikey_enum_all_scopes --api-key AIza...
-gcpwn --module unauth_bucketbrute --keyword acme --check
+# Brute-force bucket names from a keyword, OR check a single named bucket — not both
+# (--keyword / --check / --wordlist / --check-list are mutually exclusive):
+gcpwn --module unauth_bucketbrute --keyword COMPANY_KEYWORD
+gcpwn --module unauth_bucketbrute --check TARGET_BUCKET
 ```
 
 Only unauthenticated modules (the `unauth_*` family) are allowed here. `--project-id`
@@ -180,7 +194,7 @@ re-enumerates without duplicating or losing data. For large scans use
 
 ## Tokeninfo Quick Note
 
-BOTH user and service account access tokens can exist, but the token string by itself does not clearly identify the principal behind it (you can't base64 decode it like a JWT; its "opaque").  
+BOTH user and service account access tokens can exist, but the token string by itself does not clearly identify the principal behind it (you can't base64 decode it like a JWT; it's opaque).  
 
 The `--tokeninfo` flag and `creds tokeninfo` command call Google’s `/tokeninfo` endpoint to return token metadata (for example, email and scopes) given an access token. This helps enrich your session data, details who the token belongs to if you don't have that context, and maps the current credential to the correct IAM identity during enumeration.
 
@@ -215,12 +229,12 @@ Application Default Credentials (ADC) is **not** a single credential. It is Goog
 
 In GCPwn, this maps to `google.auth.default()` behavior. The library resolves the active credential source for you (local user ADC, service account material, workload identity config, or metadata-attached identity).
 
-Common ADC lookup order in operator workflows as follows, so unset GOOGLE_APPLICATION_CREDENTIALS if that is potentially causing you issues as we focus on 2 for now:
+The common ADC lookup order in operator workflows is as follows. We focus on case 2 below, so if `GOOGLE_APPLICATION_CREDENTIALS` is interfering, unset it:
 
 1. `GOOGLE_APPLICATION_CREDENTIALS` environment variable
 2. Local ADC file from `gcloud auth application-default login`
 
-If you are operating interactively, "ADC" usually maps to user-backed OAuth credentials (aka. username/password login) which is what we will consider here.
+If you are operating interactively, "ADC" usually maps to user-backed OAuth credentials (i.e. browser-based user OAuth login) which is what we will consider here.
 
 ### ADC TLDR Setup
 
@@ -301,7 +315,7 @@ OAuth2 tokens can come from multiple sources in GCP for **both** users and servi
 
 If you recover a standalone OAuth2 token, you can load it directly into GCPwn and begin making API calls immediately.
 
-Important caveat: a standalone access token is short-lived and cannot be auto-refreshed by itself unless you also have refresh material. Review the instructions to refresh the `<credname>` at the end of this section
+Important caveat: a standalone access token is short-lived and cannot be auto-refreshed by itself unless you also have refresh material. Review the instructions to refresh the `<credname>` at the end of this section.
 
 ### OAuth2 TLDR Setup
 
@@ -417,7 +431,7 @@ user@gcp-instance:~$ curl -H "Metadata-Flavor: Google" \
 
 #### 4. Load OAuth token into GCPwn
 
-Whichever route you followed plug the  OAuth2 credential into GCPwn and set project the project after loading the token:
+Whichever route you followed, plug the OAuth2 credential into GCPwn and set the project after loading the token:
 
 ```text
 Input: oauth2 my_compute_oauth_token --token "ya29.c.c0AZ4bNpad[REDACTED]"
@@ -518,7 +532,7 @@ The tool should auto-detect the project based off the project_id field in the ke
 
 #### 5. Refresh
 
-Service account keys don't auto-refresh like the ADC example. If you recover another keyf or the same principle you can update a credname with
+Service account keys don't auto-refresh like the ADC example. If you recover another key for the same principal, you can update a credname with
 ```bash
 creds replace app-sa --type service --service-file /tmp/app-sa.json --assume
 ```
@@ -540,8 +554,10 @@ gcpwn uses `google.auth.impersonated_credentials.Credentials` to execute chains 
 ### Implicit Delegation gcpwn Setup
 
 ```bash
-# 1. Enumerate IAM data
-modules run enum_iam
+# 1. Enumerate IAM data — impersonation routes come from allow-policy bindings, so you
+#    need the policy-binding pass (enum_all includes it; or run enum_gcp_policy_bindings).
+#    Bare enum_iam only inventories SAs/keys/custom roles/WIF and will NOT reveal routes.
+modules run enum_all        # or: modules run enum_gcp_policy_bindings  (+ enum_iam for the SA inventory)
 
 # 2. See what impersonation paths are reachable from your credential
 delegation list
@@ -586,7 +602,7 @@ When the chain is active, gcpwn confirms it at load time and all modules run as 
 
 #### Discovering chains with `delegation`
 
-`delegation list`, `delegation routes`, and `delegation explore` all operate on the locally cached IAM graph — run `enum_iam` or `enum_all` first to populate it.
+`delegation list`, `delegation routes`, and `delegation explore` all operate on the locally cached IAM graph. Populate it with `enum_all` (or `enum_gcp_policy_bindings` for the allow-policy bindings that define the routes, plus `enum_iam` for the service-account inventory) — bare `enum_iam` alone does not record the impersonation routes.
 
 ```bash
 # All reachable impersonation routes
@@ -632,6 +648,13 @@ The Google Workspace modules call two separate Google API families — neither i
 | `enum_mobile_devices` | Admin SDK Directory | `admin.directory.device.mobile.readonly` |
 | `enum_oauth_tokens` | Admin SDK Directory | `admin.directory.user.security` |
 | `enum_cloud_identity` (users) | Admin SDK Directory | `admin.directory.user.readonly`, `admin.directory.group.readonly`, `admin.directory.group.member.readonly` |
+| `enum_group_settings` | Groups Settings API | `apps.groups.settings` |
+| `enum_data_transfers` | Admin SDK Data Transfer | `admin.datatransfer.readonly` |
+
+The eight enumerators above are what `enum_google_workspace` runs. Google Drive is a **separate phase** (run `enum_google_workspace --download-google-drive`, or the standalone `enum_drive`), not one of the eight:
+
+| Module | API | Scope required |
+| --- | --- | --- |
 | `enum_drive` | Drive API | `drive.readonly` |
 
 For DWD, authorize the SA's OAuth client ID for exactly the scopes you want — the scope list in the Admin console determines what the SA can access.
@@ -798,9 +821,9 @@ creds update [<credname>] [--email <email>] [--project-id <id>] [--delegates <sa
 | --- | --- | --- |
 | `Must supply token via --token` | OAuth2 mode called without token | Re-run with `--token <access_token>` |
 | `File ... does not exist` | ADC/service file path invalid | Verify path and re-run |
-| `ADC not setup` | No default ADC available | Run `gcloud auth application-default login` and `gcloud config project set <PROJECT_ID>` before starting gcpwn |
+| `ADC not setup` | No default ADC available | Run `gcloud auth application-default login` and `gcloud config set project <PROJECT_ID>` before starting gcpwn |
 | `Can't perform tokeninfo operations with a service account token` | `tokeninfo` used with service-account creds | Use `tokeninfo` for OAuth-style creds only |
-| Credential refresh errors | Expired/invalid refresh state | Your crednetials/token are expired. Re-authenticate and run `creds replace` if you have a new token to replace your current expired session with |
+| Credential refresh errors | Expired/invalid refresh state | Your credentials/token are expired. Re-authenticate and run `creds replace` if you have a new token to replace your current expired session with |
 
 ## Source References
 

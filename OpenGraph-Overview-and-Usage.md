@@ -11,6 +11,7 @@ TLDR module split:
 
 ## Table of Contents
 
+- [TLDR: What's in the Graph (and Which Knob to Flip)](#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip)
 - [Graphing Strategy](#user-content-graphing-strategy)
 - [Importing Data (Data Sources)](#user-content-importing-data-data-sources)
 - [Main Command](#user-content-main-command)
@@ -22,6 +23,25 @@ TLDR module split:
 - [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage)
 - [Text-Based Path Analysis (No BloodHound UI)](#user-content-text-based-path-analysis-no-bloodhound-ui)
 - [OpenGraph Reference Pages](#user-content-opengraph-reference-pages)
+
+## TLDR: What's in the Graph (and Which Knob to Flip)
+
+By default a bare `process_og_gcpwn_data` builds a high-signal **privilege-escalation graph**: all `priv_escalation` rule edges (SA impersonation, IAM-modification on identity scopes, and the compute/serverless/ML code-execution-as-SA combos), the collapsed `ROLE_OWNER`/`ROLE_EDITOR` edges, plus the single data-read edge `CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges (bucket/compute/KMS/Cloud Run) and the owner/editor fan-out to non-identity resources are **trimmed by default** so the graph stays about *who can become whom*. Everything else is opt-in.
+
+| Knob | What it adds / changes vs the default graph |
+| --- | --- |
+| *(no flag)* | `priv_escalation` edges + `ROLE_OWNER`/`ROLE_EDITOR` (fanning out only to service accounts + org/folder/project scopes) + `CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges hidden. |
+| `--edge-categories priv_escalation,sensitive_resource_access` | Adds the other data-read edges: KMS decrypt/sign, BigQuery export + Storage-Read-API exfil, Cloud SQL connect + SSL cert, API-key strings, Workstation tokens, DeveloperConnect git tokens. |
+| `--edge-categories all` | Everything above **plus** `storage_read_access` (`CAN_READ_STORAGE_OBJECT` — high edge volume). |
+| `--include-resource-iam` | Reveals the hidden resource-only setIamPolicy edges (`CAN_MODIFY_BUCKET_IAM`, `CAN_MODIFY_COMPUTE_INSTANCE_IAM`, `CAN_MODIFY_KMS_CRYPTOKEY_IAM`, `CAN_MODIFY_CLOUD_RUN_SERVICE_IAM` / `_JOB_IAM` / `CAN_MODIFY_CLOUD_RUN_FUNCTION_IAM`) and the `ROLE_OWNER`/`ROLE_EDITOR` fan-out to VMs/buckets/KMS/etc. |
+| `--include-all` | Keeps generic (non-escalation) IAM binding edges and the `include_all_only` rules (currently just `CAN_CREATE_SA_OIDC_TOKEN`). Does **not** by itself reveal resource-only setIamPolicy edges — use `--include-resource-iam` for those. |
+| `--expand-inherited` | Fans org/folder bindings **down** to every descendant folder/project so inherited grants draw real edges at descendants. |
+| `--cond-eval` | Narrows conditioned grants using recognised `resource.name`/`resource.type` CEL predicates (conservative; a condition it can't fully parse is left un-narrowed, never dropped). |
+| `--deny-policies` | Applies IAM v2 Deny Policies as a final allow-minus-deny filter (needs deny policies collected by `enum_gcp_policy_bindings`). |
+| `--low-memory` | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output (the single-permission pass is not streamed). |
+| `--exclude-service-agents` | Drops Google-managed service-agent nodes + their edges. |
+
+> **"Rules evaluated" is not "edges graphed."** Startup prints e.g. `32 single-permission rules` / `52 combo rules` — that is the count of rules the matcher *ran*. Six of those single-perm rules are resource-only setIamPolicy edges that are matched then trimmed unless `--include-resource-iam`, so they do not appear in the default graph.
 
 ## Graphing Strategy
 
@@ -180,11 +200,11 @@ enumeration. Get a CAI export three ways, then graph it:
 
 | How you get CAI | Command(s) | Notes |
 | --- | --- | --- |
-| **In GCPwn** (into the native tables) | `modules run enum_asset_inventory --scope organizations/ORG_ID` (or `folders/ID` / `projects/ID`), then graph exactly as Source 1 — or in one pass `modules run enum_all --asset-inventory` (opt-in) | Populates the same tables; graph persists to the workspace |
-| **gcloud SDK** (to a file) | `gcloud asset export --organization ORG_ID --content-type resource --output-path gs://BUCKET/assets.json` (repeat with `--content-type iam-policy`), download the NDJSON, then `process_og_gcpwn_data --cai-file assets.json` | Builds straight from the file — no enum, no DB. See [Build From a CAI Export File](#user-content-build-from-a-cloud-asset-inventory-export-file) |
+| **In GCPwn** (into the native tables) | `modules run enum_asset_inventory --scope organizations/ORG_ID` (or `folders/ID` / `projects/ID`), then graph exactly as Source 1 — or in one pass `modules run enum_all --modules asset-inventory` (opt-in; alias `cai`) | Populates the same tables; graph persists to the workspace |
+| **gcloud SDK** (to a file) | `gcloud asset export --organization ORG_ID --content-type resource --output-path gs://BUCKET/assets.json` (repeat with `--content-type iam-policy`), download the NDJSON, then `modules run process_og_gcpwn_data --cai-file assets.json` | Builds straight from the file — no enum, no DB. See [Build From a CAI Export File](#user-content-build-from-a-cloud-asset-inventory-export-file) |
 | **Cloud Console UI** | Console → **Asset Inventory** → **Export** → select **Resource** (and **IAM Policy**) content types → export to a GCS bucket (or BigQuery), download the NDJSON, then `--cai-file` it | Same as the SDK path |
 
-> The in-GCPwn `enum_asset_inventory` path is opt-in inside `enum_all` (`--asset-inventory`) and
+> The in-GCPwn `enum_asset_inventory` path is opt-in inside `enum_all` (`--modules asset-inventory`) and
 > writes to the shared tables, so afterwards OpenGraph behaves exactly like Source 1. The
 > `--cai-file` path is standalone (export-only, no workspace DB) — see the detailed section below.
 
@@ -299,36 +319,40 @@ Interactive walkthrough:
 | `--cai-file <export>` | Build the graph directly from a Cloud Asset Inventory export file (NDJSON or JSON array) instead of SQLite; no prior enum/DB needed, export-only (not persisted). See [Build From a Cloud Asset Inventory Export File](#user-content-build-from-a-cloud-asset-inventory-export-file) |
 | `--reset` | Clear existing OpenGraph rows before rebuild |
 | `--use-existing-opengraph-db` | Skip the rebuild and re-export from already-persisted `opengraph_nodes`/`opengraph_edges` |
-| `--include-all` | Keep broader IAM-derived edges (more complete, noisier output) |
+| `--include-all` | Keep broader IAM-derived edges (more complete, noisier output). Also surfaces `include_all_only` rules (currently `CAN_CREATE_SA_OIDC_TOKEN`). Does **not** reveal resource-only setIamPolicy edges — use `--include-resource-iam` |
+| `--include-resource-iam` | Show the resource-only edges hidden by default: setIamPolicy on buckets/compute instances/KMS keys/Cloud Run services+jobs+functions, **and** the `ROLE_OWNER`/`ROLE_EDITOR` fan-out to non-identity resources. Hidden by default because reaching the attached SA still needs `actAs` (already captured by the `*_AS_SA` edges) |
+| `--low-memory` | Stream the multi-permission (combo) edge pass rule-by-rule to lower peak memory on very large graphs. Output is byte-identical to a normal run; slightly slower. Only the combo pass is streamed |
 | `--expand-inherited` | Expand inherited IAM scope fan-out across org/folder/project/resource hierarchy |
 | `--cross-sa-project-allowed [PROJECT_ID ...]` | Model attack paths where the `actAs` SA lives in a **different** project than the compute resource (Cloud Run/Build/Scheduler). Off by default. Pass `all` to enable globally, or specific project IDs to limit scope. See [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage) |
 | `--deny-policies` | Factor IAM v2 Deny Policies into the graph as a final filter — allow minus deny. Requires `enum_gcp_policy_bindings` to have collected deny policies |
 | `--exclude-service-agents` | Drop service agent nodes and their edges from the output before persistence |
-| `--cond-eval` | Conditional evaluation mode (currently pass-through behavior) |
-| `--edge-categories <CATEGORIES>` | Comma-separated edge categories to include from the edge rule file (default: `priv_escalation,sensitive_resource_access`). Pass `all` to include every category. See [Edge Categories](#user-content-edge-categories) |
+| `--cond-eval` | Turn on the conservative CEL-subset engine that narrows which resources/edges a *conditioned* grant reaches (recognised `resource.name`/`resource.type` predicates only; a half-understood condition is left un-narrowed, never dropped). See [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals). |
+| `--edge-categories <CATEGORIES>` | Comma-separated edge categories to include from the edge rule file (default: `priv_escalation` only; plus `CAN_READ_SECRET_DATA`, which is always on via its `default_include` flag). Pass `all` to include every category. See [Edge Categories](#user-content-edge-categories) |
 
 ## Edge Categories
 
-GCPwn's attack-path rules live in `gcpwn/mappings/og_defined_edges.json` and are split into named categories. By default both `priv_escalation` and `sensitive_resource_access` are included. Additional categories are opt-in via `--edge-categories`.
+GCPwn's attack-path rules live in `gcpwn/mappings/og_defined_edges.json` and are split into named categories. **By default only `priv_escalation` is loaded**, plus the single `CAN_READ_SECRET_DATA` edge (which is flagged `default_include` in the rule file so it always rides along). The rest of `sensitive_resource_access`, and all of `storage_read_access`, are opt-in via `--edge-categories`.
 
 | Category | Default? | Description |
 | --- | --- | --- |
 | `priv_escalation` | **Yes** | Privilege-escalation edges: IAM modification, SA impersonation, compute/serverless/ML code-execution-as-SA paths, and similar attack techniques that can move laterally or gain higher privilege |
-| `sensitive_resource_access` | **Yes** | Direct data-access edges: currently `CAN_READ_SECRET_DATA` (requires `secretmanager.versions.access` on a secret resource). Useful for modeling data-exfiltration paths in Secret Manager-heavy environments |
+| `sensitive_resource_access` | **No (opt-in)** — except `CAN_READ_SECRET_DATA`, which is always on | Direct data/secret-access edges. Only `CAN_READ_SECRET_DATA` (Secret Manager payload read) loads by default (via `default_include`); the rest are opt-in: API-key string retrieval, BigQuery table export + Storage Read API exfil, KMS decrypt/sign, Cloud SQL connect + SSL cert, DeveloperConnect git tokens, Workstation access tokens. See the full list in [Node/Edge Tables](OpenGraph-Node-Edge-Tables) |
 | `storage_read_access` | No (opt-in) | Cloud Storage read-access edges: `CAN_READ_STORAGE_OBJECT` (requires `storage.objects.get` on a bucket). Off by default due to noise in large environments |
 
 **Examples**
 
 ```
-# Default — priv escalation + secret access (no flag needed)
+# Default — all priv-escalation edges + CAN_READ_SECRET_DATA (no flag needed)
 modules run process_og_gcpwn_data --expand-inherited --out Bloodhound_Output
 
-# Priv escalation only (drop secret access edges)
-modules run process_og_gcpwn_data --expand-inherited --edge-categories priv_escalation --out Bloodhound_Output
+# Add the rest of the sensitive data-read edges (KMS, BigQuery, Cloud SQL, API keys, Workstations, DeveloperConnect)
+modules run process_og_gcpwn_data --expand-inherited --edge-categories priv_escalation,sensitive_resource_access --out Bloodhound_Output
 
-# Every category (include storage read-access edges too)
+# Every category (also adds storage object-read edges — noisy in large orgs)
 modules run process_og_gcpwn_data --expand-inherited --edge-categories all --out Bloodhound_Output
 ```
+
+> Note: `--edge-categories priv_escalation` does **not** drop `CAN_READ_SECRET_DATA` — that edge is flagged `default_include` and loads regardless of the selected categories.
 
 ## Step-Selective Flags
 
@@ -422,19 +446,96 @@ same pathfinding questions as text, PMapper-style, straight from the JSON export
 It is a read-only consumer of that JSON -- it never rebuilds or changes the graph -- and it needs no
 credentials, so it also works on a graph someone else collected and handed to you.
 
+`--graph-json` accepts either the single exported `.json` file **or** a directory of split-JSON parts
+(when you built with `--split-json-output`). On large graphs the tool prints progress to **stderr**
+(`[*] Loading graph...`, `[*] Enumerating all paths...`, `    searching: N/BUDGET expansions`), so a long
+run is visibly working, not stuck; `--json` keeps **stdout** a single parseable document.
+
 ```bash
 # Build the graph (always --reset so you analyse only fresh data)
 modules run process_og_gcpwn_data --reset --expand-inherited -o ./OUTPUT_DIR
 
-# Who can reach roles/owner or roles/editor, shortest path first
+# Who can reach roles/owner or roles/editor, shortest path first (the default)
 modules run process_og_attack_paths --graph-json ./OUTPUT_DIR/opengraph_OUTPUT_DIR.json
 
 # On a big org, start with the per-target rollup
 modules run process_og_attack_paths --graph-json ./GRAPH.json --summary --exclude-service-agents
 
-# Who can take over a specific service account
-modules run process_og_attack_paths --graph-json ./GRAPH.json --to-sa SA_EMAIL
+# Every way to reach roles/owner ON THE ORG ITSELF (not owner inherited into child projects)
+modules run process_og_attack_paths --graph-json ./GRAPH.json \
+  --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --all-paths
+
+# Who can take over a specific service account (combo *_AS_SA chains included)
+modules run process_og_attack_paths --graph-json ./GRAPH.json --to-sa SA_NAME_SUBSTRING --all-paths
+
+# Confirm what a selector matched before searching
+modules run process_og_attack_paths --graph-json ./GRAPH.json --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --list-targets
+
+# Drop every path that runs through a known break-glass / benign pivot principal
+modules run process_og_attack_paths --graph-json ./GRAPH.json --to-kind GCPServiceAccount --all-paths --exclude-node BREAKGLASS_SA_SUBSTRING
 ```
+
+### What the output looks like
+
+All identifiers below are placeholders. Start with the per-target rollup (`--summary`) to see how many principals reach each target and how short the shortest path is:
+
+```text
+ RESULTS  49 path(s)  |  49 distinct principal(s)  |  3 target(s)
+------------------------------------------------------------------------------
+ TARGET SUMMARY
+------------------------------------------------------------------------------
+ Shortest  Principals   Paths  Target
+        0          47      47  roles/owner on projects/111111111111 (My Project)
+        1           1       1  roles/owner on projects/222222222222 (Target Project)
+        1           1       1  roles/resourcemanager.folderAdmin on folders/333333333333 (Shared Folder)
+```
+
+Drop `--summary` to list the individual paths. Each path shows the source principal, the hop count, every edge it traverses, and — as the last line — the role it ends up holding. `[direct]` means the principal already holds the target (0 hops); the collapsed default folds binding/capability nodes into one line per logical hop and shows the roles each hop needs via `(via ...)`:
+
+```text
+------------------------------------------------------------------------------
+ TARGET  roles/owner on projects/222222222222 (Target Project)
+------------------------------------------------------------------------------
+ 3 principal(s) can reach this via 4 path(s); shortest = 0 hop(s)
+
+ [direct] user:analyst@example.com  [holds roles/owner on projects/222222222222 (Target Project)]
+
+ [1 hop ] serviceAccount:ci-runner@my-project.iam.gserviceaccount.com
+        └─[CAN_CREATE_SA_ACCESS_TOKEN]─> serviceAccount:deploy-sa@my-project.iam.gserviceaccount.com  (via roles/iam.serviceAccountTokenCreator on projects/111111111111 (My Project))
+        └─ holds roles/owner on projects/222222222222 (Target Project)
+
+ [1 hop ] serviceAccount:ci-runner@my-project.iam.gserviceaccount.com
+        └─[CREATE_COMPUTE_INSTANCE_AS_SA]─> serviceAccount:deploy-sa@my-project.iam.gserviceaccount.com  (via roles/compute.admin@project:my-project + roles/iam.serviceAccountUser@service-account:deploy-sa@my-project)
+        └─ holds roles/owner on projects/222222222222 (Target Project)
+```
+
+Above, `ci-runner` doesn't hold owner directly — it can impersonate `deploy-sa` (which does) in two different ways: minting an access token (`CAN_CREATE_SA_ACCESS_TOKEN`) or creating a VM that runs as it (the multi-permission combo `CREATE_COMPUTE_INSTANCE_AS_SA`). Use `--expanded` to see every raw node/edge instead of the collapsed form.
+
+When you target a **basic role**, the tool also surfaces principals who can *grant themselves* that role via setIamPolicy, and spells out the equivalence on the terminal line:
+
+```text
+ [direct] serviceAccount:iam-admin-sa@my-project.iam.gserviceaccount.com  [holds roles/resourcemanager.organizationAdmin on organizations/999999999999 -- can set this scope's IAM policy, thus able to grant themselves roles/owner (or any role)]
+```
+
+> **Where are my multi-permission (combo / `*_AS_SA`) paths?** A combo edge lands on a **service
+> account** (you create a resource that *runs as* the SA). It **does** appear on a path to `roles/owner`
+> when that SA in turn reaches owner — e.g. `attacker → CREATE_CLOUDRUN_SERVICE_AS_SA → serviceAccount →
+> roles/owner` — and is absent only when the reachable SA doesn't lead to owner. If a query *to
+> roles/owner* looks all single-permission, it's usually the **shortest-path-per-principal default**:
+> it reports only the one shortest route per principal, so a short direct `ROLE_OWNER`/single-perm edge
+> hides a longer combo route. Add **`--all-paths`** to see every route, including the combo ones. To
+> enumerate *every* combo `*_AS_SA` chain regardless of where it ends, target the SAs directly:
+> `--to-kind GCPServiceAccount --all-paths` (or `--to-sa <name>`).
+>
+> **"Can become owner" includes the setIamPolicy route automatically.** Becoming owner at a scope is
+> really "can set that scope's IAM" — reaching the **scope resource** via `CAN_MODIFY_ORG_IAM` /
+> `_FOLDER_IAM` / `_PROJECT_IAM` (or the `*_ACCESS_POLICY_BINDING_*` edges), not a literal `roles/owner`
+> node. So when you target a **basic role** (`--to-role roles/owner` / `editor` / `viewer`),
+> `process_og_attack_paths` also targets the bindings that can set that scope's IAM — you get **direct
+> role holders *and* anyone who can grant themselves the role via setIamPolicy / policy-binding** in one
+> query. (Editor-only reach is excluded — `roles/editor` can't `setIamPolicy`, so it can't grant owner.)
+> You can still target the scope node directly with `--to-kind GCPOrganization` / `--to-node resource:ORG_NUMBER`
+> if you want *every* principal that can reach the org node (including editor-level control).
 
 See [Process Module Reference](Process-Module-Reference#user-content-process_og_attack_paths) for the
 full flag list and annotated output.
@@ -446,4 +547,4 @@ full flag list and annotated output.
 - [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)
 - [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All)
 - [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
-- [OpenGraph - AI Agent Reference](OpenGraph-AI-Agent-Reference)
+- [OpenGraph - Developer Reference](OpenGraph-Developer-Reference)
