@@ -7,22 +7,20 @@ This page covers the two flags that most change OpenGraph size and shape:
 
 ## TLDR
 
-This page focuses on `--expand-inherited` and `--include-all`, but they sit
-inside the full set of graph-shaping knobs. All are **off by default** except
-`--edge-categories`, whose default is `priv_escalation` (plus
-`CAN_READ_SECRET_DATA`, which is always on). None of these flags is required —
-a bare run builds the high-signal privilege-escalation graph.
+This page documents the two flags that most change graph size and shape:
+`--expand-inherited` and `--include-all`. Both are **off by default** — a bare
+run builds the high-signal privilege-escalation graph (see
+[Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior)).
 
 | Flag | Default | What It Does |
 | --- | --- | --- |
 | `--expand-inherited` | Off | Fans org/folder bindings **down** to every descendant folder/project so inherited grants draw real edges at descendants. Each descendant gets its **own** binding node with a `#src:<source>` provenance suffix. |
-| `--edge-categories` | `priv_escalation` (+ `CAN_READ_SECRET_DATA`, always on) | Comma-separated edge categories to include from the rule file. `sensitive_resource_access` (KMS decrypt/sign, BigQuery exfil, Cloud SQL, API keys, Workstations, DeveloperConnect) and `storage_read_access` (`CAN_READ_STORAGE_OBJECT` — high edge volume) are opt-in. Pass `all` for every category. |
-| `--include-resource-iam` | Off | Shows the resource-only setIamPolicy edges hidden by default (setIamPolicy on buckets/compute instances/KMS keys/Cloud Run services+jobs+functions) **and** the `ROLE_OWNER`/`ROLE_EDITOR` fan-out to non-identity resources. Hidden by default because reaching the attached SA still needs `actAs` (already captured by the `*_AS_SA` edges). |
 | `--include-all` | Off | Keeps generic (non-escalation) IAM binding edges and the `include_all_only` rules (currently just `CAN_CREATE_SA_OIDC_TOKEN`). Does **not** by itself reveal resource-only setIamPolicy edges — use `--include-resource-iam` for those. |
-| `--cond-eval` | Off | Narrows conditioned grants using recognised `resource.name`/`resource.type` CEL predicates (conservative; a condition it can't fully parse is left un-narrowed, never dropped). |
-| `--deny-policies` | Off | Applies IAM v2 Deny Policies as a final allow-minus-deny filter (needs deny policies collected by `enum_gcp_policy_bindings`). |
-| `--low-memory` | Off | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output (the single-permission pass is not streamed). |
-| `--exclude-service-agents` | Off | Drops Google-managed service-agent nodes and their edges from the output before persistence. |
+
+The other graph-shaping knobs (`--edge-categories`, `--include-resource-iam`,
+`--cond-eval`, `--deny-policies`, `--low-memory`, `--exclude-service-agents`) are
+documented in the canonical flag table,
+[TLDR: What's in the Graph (and Which Knob to Flip)](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
 
 ## `--expand-inherited`
 
@@ -64,7 +62,8 @@ Typical use cases:
 
 By default the pipeline **keeps** the dangerous rule edges (and collapses a grant
 via `roles/owner` / `roles/editor` into a single `ROLE_OWNER` / `ROLE_EDITOR`
-edge) but **trims** the generic, non-escalation IAM binding edges. Use
+edge — see [Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges))
+but **trims** the generic, non-escalation IAM binding edges. Use
 `--include-all` when you want broader IAM relationship coverage — it keeps those
 generic binding edges too, so you can see all bindings attached to
 `user:alice@example.com` even where the binding does not lead to privilege

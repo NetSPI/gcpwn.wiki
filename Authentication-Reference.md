@@ -21,32 +21,25 @@ service; **SSRF** = server-side request forgery; **DWD** = domain-wide delegatio
 - [GCPwn Startup Commands](#user-content-gcpwn-startup-commands)
 - [After Startup](#user-content-after-startup)
 - [Non-Interactive Runs (`--module`)](#user-content-non-interactive-runs---module)
+  - [Resuming Long Runs](#user-content-resuming-long-runs)
 - [Tokeninfo Quick Note](#user-content-tokeninfo-quick-note)
 - [Application Default Credentials (ADC)](#user-content-application-default-credentials-adc)
   - [ADC Overview](#user-content-adc-overview)
   - [ADC TLDR Setup](#user-content-adc-tldr-setup)
-  - [ADC Field Mapping](#user-content-adc-field-mapping)
-  - [ADC Deep Dive/Setup](#user-content-adc-deep-divesetup)
 - [OAuth2 Token](#user-content-oauth2-token)
   - [OAuth2 Overview](#user-content-oauth2-overview)
   - [OAuth2 TLDR Setup](#user-content-oauth2-tldr-setup)
-  - [OAuth2 Field Mapping](#user-content-oauth2-field-mapping)
-  - [OAuth2 Deep Dive/Setup](#user-content-oauth2-deep-divesetup)
 - [Service Account Key](#user-content-service-account-key)
   - [Service Account Key Overview](#user-content-service-account-key-overview)
   - [Service Account Key TLDR Setup](#user-content-service-account-key-tldr-setup)
-  - [Service Account Key Field Mapping](#user-content-service-account-key-field-mapping)
-  - [Service Account Key Deep Dive/Setup](#user-content-service-account-key-deep-divesetup)
 - [Implicit Delegation (Impersonation Chains)](#user-content-implicit-delegation-impersonation-chains)
   - [Implicit Delegation Overview](#user-content-implicit-delegation-overview)
   - [Implicit Delegation gcpwn Setup](#user-content-implicit-delegation-gcpwn-setup)
   - [Implicit Delegation Commands](#user-content-implicit-delegation-commands)
   - [How Chains Work](#user-content-how-chains-work)
 - [Google Workspace (Domain-Wide Delegation)](#user-content-google-workspace-domain-wide-delegation)
-  - [Google Workspace Overview](#user-content-google-workspace-overview)
-  - [Google Workspace gcpwn Setup](#user-content-google-workspace-gcpwn-setup)
-  - [Google Workspace Module Flags](#user-content-google-workspace-module-flags)
-  - [Credential Paths](#user-content-credential-paths)
+  - [Overview](#user-content-overview)
+  - [Loading the credential](#user-content-loading-the-credential)
 - [Add Credentials Post-Startup (`creds add`)](#user-content-add-credentials-post-startup-creds-add)
 - [Replace Credentials Post-Startup (`creds replace`)](#user-content-replace-credentials-post-startup-creds-replace)
 - [Update Credentials Post-Startup (`creds update`)](#user-content-update-credentials-post-startup-creds-update)
@@ -120,13 +113,9 @@ For full workspace command coverage, see [Workspace Instructions](Workspace-Inst
 
 ## Non-Interactive Runs (`--module`)
 
-Some workflows (CI, scripting, scheduled scans) need to run a single module without
-dropping into the interactive REPL. GCPwn supports two non-interactive "passthrough"
-modes from the shell.
+Run a single module from the shell without the interactive REPL (CI, scripting, scheduled scans). Two passthrough modes:
 
-### Unauthenticated passthrough
-
-Run an unauthenticated module directly — no workspace or credential needed:
+**Unauthenticated** — an `unauth_*` module directly, no workspace or credential:
 
 ```bash
 gcpwn --module unauth_apikey_enum_all_scopes --api-key AIza...
@@ -136,61 +125,25 @@ gcpwn --module unauth_bucketbrute --keyword COMPANY_KEYWORD
 gcpwn --module unauth_bucketbrute --check TARGET_BUCKET
 ```
 
-Only unauthenticated modules (the `unauth_*` family) are allowed here. `--project-id`
-optionally supplies a project context for modules that derive target URLs from it.
+Only `unauth_*` modules are allowed here; `--project-id` optionally supplies a project context.
 
-### Authenticated drive-through
-
-Run an **authenticated** module against a **stored credential** by supplying the
-workspace and credential *names* as flags — the credential must already have been added
-to that workspace via a previous interactive session (see
-[GCPwn Startup Commands](#user-content-gcpwn-startup-commands)):
+**Authenticated drive-through** — an authenticated module against an already-stored credential (the workspace and credential must have been created in a prior interactive session — see [GCPwn Startup Commands](#user-content-gcpwn-startup-commands)):
 
 ```bash
-# Enumerate IAM against the credential's own project
 gcpwn --module enum_iam --workspace WORKSPACE_NAME --cred CRED_NAME --current-project
-
-# Target a specific project (or a comma list)
-gcpwn --module enum_iam --workspace WORKSPACE_NAME --cred CRED_NAME --project-id my-project
-
-# Fan out across every project already known to the workspace
 gcpwn --module enum_gcp --workspace WORKSPACE_NAME --cred CRED_NAME --all-projects
 ```
 
-- **`--workspace <name>`** — the workspace that holds the credential (matched by exact name).
-- **`--cred <credname>`** — the stored credential to load into the session.
-- **Project scope** flows through the normal selectors: `--project-id` / `--project-ids` /
-  `--project-id-file`, `--current-project`, or `--all-projects`. If you pass none, the run
-  defaults to the credential's own project and **never blocks on a prompt** (drive-through
-  mode is non-interactive).
-- Everything after the recognized flags is passed straight to the module, so
-  `modules run <module> -h` flags work here too.
+`--workspace`/`--cred` select the stored credential; project scope flows through the normal selectors (`--project-id[s]` / `--project-id-file` / `--current-project` / `--all-projects`), defaulting to the credential's own project and never blocking on a prompt. For the full walkthrough — explicit error behavior, and why prompting `exploit_*` modules are auto-skipped rather than hung — see [Common Use Cases — Use Case 2](Common-Use-Cases#user-content-use-case-2-non-interactive-no-repl-run).
 
-**Errors are explicit:** an unknown `--workspace` lists the available workspaces; an unknown
-or missing `--cred` lists the credentials stored in that workspace; and running an
-authenticated module without `--workspace`/`--cred` prints the exact drive-through command
-to use.
+### Resuming Long Runs
 
-**Resuming `enum_all` (Ctrl+C / mid-run failure):** token-based resumption is supported in
-drive-through mode. When `enum_all` / `enum_gcp` starts, it prints a **resume token** on the
-first line (e.g. `[resume token: abc123]`). If a run is interrupted (Ctrl+C) or fails
-partway, pass that token to **`--resume <token>`** to continue from where it left off —
-completed `(project, service)` units are skipped and only the remaining work runs.
+`enum_all` / `enum_gcp` (with `--parallel-services N`), `enum_gcp_policy_bindings`, and `enum_google_workspace` print a **resume token** on the first line of output (e.g. `[resume token: abc123]`) and record each completed `(project, service)` work unit under it. This works in drive-through mode too.
 
-> **A plain re-run (without `--resume`) always starts fresh** — it does not auto-detect a
-> prior interrupted run. You must pass `--resume <token>` explicitly. Copy the token from
-> the interrupted run's output; GCPwn also reprints it when you press Ctrl+C so it is
-> available in your terminal scroll-back.
-
-The default (non-parallel) path writes are idempotent upserts, so a fresh re-run
-re-enumerates without duplicating or losing data. For large scans use
-`--parallel-services N` to parallelize service enumeration across projects.
-
-> **Note:** Drive-through is designed for **non-prompting** modules (enumeration,
-> `enum_all`, policy bindings, OpenGraph). Modules that require interactive selection or
-> confirmation (most `exploit_*` modules) will **skip** the prompt rather than hang —
-> auto-selecting when there is a single obvious choice, otherwise reporting that the step
-> needs the interactive REPL. Run those from a normal session.
+- A plain re-run **always starts fresh** — it does not auto-detect a prior interrupted run; you must pass `--resume <token>` explicitly.
+- Pass `--resume <token>` to continue an interrupted run (Ctrl+C or mid-run failure): completed `(project, service)` units are skipped and only the remaining work runs.
+- The token is reprinted when you press Ctrl+C, so it stays in your terminal scroll-back.
+- Default (non-parallel) writes are idempotent upserts, so even a fresh re-run re-enumerates without duplicating or losing data. For large scans use `--parallel-services N`.
 
 ## Tokeninfo Quick Note
 
@@ -249,15 +202,14 @@ gcloud config set project <project_ID>
 gcpwn> adc <credname> [--filepath-to-adc ~/.config/gcloud/application_default_credentials.json]
 ```
 
-### ADC Field Mapping
-
 | Field | Required | Source |
 | --- | --- | --- |
 | `credential_name` | Yes | Operator-defined alias |
 | `--filepath-to-adc` | No | ADC JSON file path |
 | `--tokeninfo` | No | Query Google tokeninfo metadata endpoint |
 
-### ADC Deep Dive/Setup
+<details>
+<summary><strong>ADC Deep Dive / Setup</strong> — login command, ADC file internals, validate, refresh</summary>
 
 #### Use `application-default login`, not `auth login`
 
@@ -307,6 +259,8 @@ If the access token expires and auto-refresh fails, or you want to force a token
 
 This reloads the ADC file from disk and exchanges the refresh token for a fresh access token.
 
+</details>
+
 ## OAuth2 Token
 
 ### OAuth2 Overview
@@ -326,15 +280,14 @@ Important caveat: a standalone access token is short-lived and cannot be auto-re
 oauth2 redteam-token --token ya29.a0AfH6SM...
 ```
 
-### OAuth2 Field Mapping
-
 | Field | Required | Source |
 | --- | --- | --- |
 | `credential_name` | Yes | Operator-defined alias |
 | `--token` | Yes | OAuth2 bearer token |
 | `--tokeninfo` | No | Query Google tokeninfo metadata endpoint |
 
-### OAuth2 Deep Dive/Setup
+<details>
+<summary><strong>OAuth2 Deep Dive / Setup</strong> — token sources, harvesting local gcloud stores, IMDS, load, refresh</summary>
 
 #### 1. Decide which OAuth2 token source you have
 
@@ -360,10 +313,10 @@ Your current project is [<PROJECT_ID>].  You can change this setting by running:
 
 ##### 2b Inspect local gcloud token stores
 
-`gcloud auth login` commonly creates/updates token stores under `~/.config/gcloud`, including:
+`gcloud auth login` commonly creates/updates token stores under `~/.config/gcloud` — notably `access_tokens.db` (short-lived access tokens) and `credentials.db` (profile material that may include refresh-backed fields).
 
-- `access_tokens.db` (short-lived access tokens)
-- `credentials.db` (credential profile material that may include refresh-backed fields)
+<details>
+<summary>Harvesting tokens from local gcloud stores (sqlite3 walkthrough)</summary>
 
 ```text
 $ ls -lart /home/user/.config/gcloud/
@@ -419,6 +372,8 @@ sqlite> SELECT * FROM credentials;
 }
 ```
 
+</details>
+
 #### 3a. Service-account path (IMDS on compute)
 
 On a compute instance with an attached service account, IMDS can return a service-account OAuth2 token:
@@ -461,6 +416,8 @@ When a token expires, obtain a new token for the same principal and update the e
 creds replace redteam-token --type oauth2 --token ya29.NEWTOKEN... --assume
 ```
 
+</details>
+
 ## Service Account Key
 
 ### Service Account Key Overview
@@ -477,14 +434,13 @@ Service accounts are included in IAM bindings throughout GCP environments. Users
 service-acc-key app-sa --service-file /tmp/app-sa.json
 ```
 
-### Service Account Key Field Mapping
-
 | Field | Required | Source |
 | --- | --- | --- |
 | `credential_name` | Yes | Operator-defined alias |
 | `--service-file` | Yes | Service account JSON key file path |
 
-### Service Account Key Deep Dive/Setup
+<details>
+<summary><strong>Service Account Key Deep Dive / Setup</strong> — key file shape, secure, load, validate, refresh</summary>
 
 #### 1. Create or recover a service account key file
 
@@ -536,6 +492,8 @@ Service account keys don't auto-refresh like the ADC example. If you recover ano
 ```bash
 creds replace app-sa --type service --service-file /tmp/app-sa.json --assume
 ```
+
+</details>
 
 ## Implicit Delegation (Impersonation Chains)
 
@@ -625,9 +583,9 @@ creds update CRED_NAME --delegates ""
 
 ## Google Workspace (Domain-Wide Delegation)
 
-### Google Workspace Overview
+### Overview
 
-The Google Workspace modules call two separate Google API families — neither is a GCP project API:
+The Google Workspace modules call two Google API families — neither is a GCP project API:
 
 - **Cloud Identity API** (`cloudidentity.googleapis.com`) — groups, group memberships
 - **Admin SDK Directory API** (`admin.googleapis.com`) — users, org units, roles, mobile devices, domains, OAuth tokens
@@ -637,99 +595,23 @@ The Google Workspace modules call two separate Google API families — neither i
 > 403/404 against these APIs. Workspace is a separate tenant with its own admin console
 > (`admin.google.com`), identities, and OAuth scopes.
 
-**How OAuth scopes work here:** each Workspace API requires its own specific OAuth scope — `cloud-platform` does not cover any of them. gcpwn attaches the required scopes at client build time for each module. For a service account with DWD, those scopes must also be explicitly authorized in the Workspace Admin console. For a direct admin user credential, the scopes are requested when the credential is built.
+Each Workspace API requires its **own** specific OAuth scope — `cloud-platform` does not cover any of them. gcpwn attaches the required scopes at client build time; for a DWD service account those scopes must also be authorized in the Workspace Admin console.
 
-| Module | API | Scope required |
-| --- | --- | --- |
-| `enum_cloud_identity` | Cloud Identity | `cloud-identity.groups.readonly` |
-| `enum_admin_roles` | Admin SDK Directory | `admin.directory.rolemanagement.readonly` |
-| `enum_org_units` | Admin SDK Directory | `admin.directory.orgunit.readonly` |
-| `enum_domains` | Admin SDK Directory | `admin.directory.domain.readonly` |
-| `enum_mobile_devices` | Admin SDK Directory | `admin.directory.device.mobile.readonly` |
-| `enum_oauth_tokens` | Admin SDK Directory | `admin.directory.user.security` |
-| `enum_cloud_identity` (users) | Admin SDK Directory | `admin.directory.user.readonly`, `admin.directory.group.readonly`, `admin.directory.group.member.readonly` |
-| `enum_group_settings` | Groups Settings API | `apps.groups.settings` |
-| `enum_data_transfers` | Admin SDK Data Transfer | `admin.datatransfer.readonly` |
+### Loading the credential
 
-The eight enumerators above are what `enum_google_workspace` runs. Google Drive is a **separate phase** (run `enum_google_workspace --download-google-drive`, or the standalone `enum_drive`), not one of the eight:
+Auth-wise you load the credential exactly as any other (`adc`, `oauth2`, or `service-acc-key`); what matters is *which principal* it resolves to:
 
-| Module | API | Scope required |
-| --- | --- | --- |
-| `enum_drive` | Drive API | `drive.readonly` |
-
-For DWD, authorize the SA's OAuth client ID for exactly the scopes you want — the scope list in the Admin console determines what the SA can access.
-
-You still load credentials with `adc`, `oauth2`, or `service-acc-key` as usual. What
-matters is *which principal* the credential resolves to.
-
-### Google Workspace gcpwn Setup
-
-**Path 1 — Admin user credential:**
 ```bash
-# Load an ADC/OAuth2 cred that IS a Workspace admin, then run modules directly
+# Path 1 — the credential IS a Workspace admin user
 adc CRED_NAME
 modules run enum_google_workspace --customer-id CUSTOMER_ID
-```
 
-**Path 2 — Service account with domain-wide delegation (DWD):**
-```bash
-# Load the delegated SA, then impersonate an admin subject
+# Path 2 — a service account with domain-wide delegation, impersonating an admin
 service-acc-key wsp-sa --service-file /tmp/wsp-sa.json
 modules run enum_google_workspace --customer-id CUSTOMER_ID --impersonate admin@YOUR_DOMAIN
 ```
 
-### Google Workspace Module Flags
-
-| Flag | Required | Where | Purpose |
-| --- | --- | --- | --- |
-| `--impersonate <admin@domain>` | Path 2 only | Any Workspace module | Admin subject the SA impersonates via DWD |
-| `--customer-id <C0xxxxxxx>` | No (auto-resolved) | Any Workspace module | Directory tenant ID; auto-persisted after first resolution |
-| `--org-id <numeric>` | No | Any Workspace module | Force org lookup when auto-resolving customer ID |
-
-### Credential Paths
-
-#### Path 1 — Admin user credential
-
-If the loaded credential is a **user who is a Workspace admin**, the Workspace modules
-work directly. Required OAuth scopes are attached automatically at client build time. Just
-run the modules.
-
-#### Path 2 — Service account + domain-wide delegation
-
-A service account needs:
-
-1. **DWD configured** in the Workspace Admin console — its OAuth client ID authorized for
-   the Directory/Cloud Identity scopes. Done once outside gcpwn by a super admin.
-2. **Admin subject at runtime** — gcpwn calls `credentials.with_subject(admin@domain)`;
-   supply the admin email via `--impersonate`.
-
-```text
-(<PROJECT_ID>:wsp-sa)> modules run enum_cloud_identity --impersonate admin@YOUR_DOMAIN
-(<PROJECT_ID>:wsp-sa)> modules run enum_google_workspace --impersonate admin@YOUR_DOMAIN
-```
-
-All Workspace modules degrade gracefully (403/404 with a notice) when no subject is resolved.
-
-#### Directory Customer ID
-
-The Workspace tenant is scoped by its **Directory Customer ID** (`C0xxxxxxx`). gcpwn
-resolves it in order:
-
-1. Explicit `--customer-id C...` on the module
-2. Persistent `workspace_customer_id` config (`configs set workspace_customer_id C...`)
-3. Derived from the GCP org via `organizations.get` (auto-persisted on success)
-
-```text
-# Explicit for this run
-modules run enum_cloud_identity --customer-id CUSTOMER_ID --impersonate admin@YOUR_DOMAIN
-
-# Persist once, then just impersonate
-configs set workspace_customer_id CUSTOMER_ID
-modules run enum_google_workspace --impersonate admin@YOUR_DOMAIN
-```
-
-`enum_all` runs GCP services plus a once-only Workspace phase; `enum_gcp` skips Workspace;
-`enum_google_workspace` runs only the Workspace modules.
+The full DWD setup — admin-console authorization, the per-module scope list, `--impersonate` / `workspace_admin_subject`, Directory Customer ID resolution (`--customer-id` / `configs set workspace_customer_id`), and Google Drive — is documented canonically in [Google Workspace Enumeration](Google-Workspace-Enumeration).
 
 ## Add Credentials Post-Startup (`creds add`)
 
@@ -758,11 +640,6 @@ creds add CRED_NAME --type service --service-file /path/to/key.json --assume
 ```
 
 ## Replace Credentials Post-Startup (`creds replace`)
-
-> **`creds add` vs `creds replace` vs `creds update`**
-> - `creds add` — registers a *new* credential from scratch (ADC, OAuth2 token, or service account key).
-> - `creds replace` — swaps the underlying token or key material of an *existing* credential in place (same name, new source). Use when a token has expired or you have a new key for the same credential entry.
-> - `creds update` — modifies only metadata on an *existing* credential (email, project ID, delegation chain) without touching the token or key.
 
 `creds replace` takes the same flags as `creds add` but targets an already-stored credential name rather than creating a new entry.
 

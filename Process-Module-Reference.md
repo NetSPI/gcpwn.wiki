@@ -61,7 +61,9 @@ modules run process_gcp_iam_bindings --txt --silent --output ./gcpwn_output/repo
   - Exports BloodHound-compatible GCP OpenGraph JSON.
   - Can build the graph **directly from a Cloud Asset Inventory export file** (`--cai-file`) with no prior enumeration and no SQLite tables.
 
-**Supported Flags**
+**Supported Flags** — grouped; the everyday handful is in *Core*.
+
+*Core*
 
 | Flag(s) | Description | Details |
 | --- | --- | --- |
@@ -69,8 +71,12 @@ modules run process_gcp_iam_bindings --txt --silent --output ./gcpwn_output/repo
 | `--reset` | Delete existing OpenGraph rows for this workspace before rebuilding. | `store_true` |
 | `--use-existing-opengraph-db` | Skip the rebuild and re-export the existing `opengraph_nodes`/`opengraph_edges`. | `store_true`; cannot combine with `--cai-file` |
 | `--cai-file` | Build the graph directly from a Cloud Asset Inventory export FILE (NDJSON from `gcloud asset export`, or a JSON array of assets) INSTEAD of the SQLite tables. No prior enumeration needed; the generated graph is exported but **NOT persisted** to the workspace. | path to export file |
-| `--split-json-output` | Additionally write sectioned/chunked JSON files for easier BloodHound uploads. | `store_true` |
-| `--split-json-only` | With `--split-json-output`, skip the big combined single-file export and write ONLY the split parts (+ manifest). Saves the disk space and serialization pass of the monolithic file. | `store_true` |
+| `-v`, `--debug` | Enable verbose graph-build logging. | `store_true` |
+
+*Graph content & edge selection*
+
+| Flag(s) | Description | Details |
+| --- | --- | --- |
 | `--include-all` | Include generic IAM binding edges, not only collapsed dangerous built-in edges. Default mode collapses dangerous `CAN_*` into `ROLE_OWNER`/`ROLE_EDITOR`. | `store_true` |
 | `--expand-inherited` | Fan ancestor (org/folder) bindings DOWN to every descendant scope; each descendant binding node gets a `@<scope>#src:<source>` provenance suffix and its own dangerous edges. Without it, an ancestor binding stays attached to the ancestor only. | `store_true` |
 | `--cond-eval` | Apply IAM conditions: a conservative CEL-subset engine narrows conditioned grants to resources matching recognized `resource.name` / `resource.type` predicates. Off by default (conditions recorded but not applied). See [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals). | `store_true` |
@@ -81,12 +87,23 @@ modules run process_gcp_iam_bindings --txt --silent --output ./gcpwn_output/repo
 | `--exclude-service-agents` | Drop Google-managed service-agent principals from the graph (cuts noise). | `store_true` |
 | `--cross-sa-project-allowed [PROJECT_ID ...]` | Treat cross-project `actAs` as reachable for the listed projects (or `all`). | optional list |
 | `--no-auto-cross-project` | Disable the automatic cross-project SA detection. | `store_true` |
+
+*Split-JSON tuning* (for large-graph BloodHound uploads)
+
+| Flag(s) | Description | Details |
+| --- | --- | --- |
+| `--split-json-output` | Additionally write sectioned/chunked JSON files for easier BloodHound uploads. | `store_true` |
+| `--split-json-only` | With `--split-json-output`, skip the big combined single-file export and write ONLY the split parts (+ manifest). Saves the disk space and serialization pass of the monolithic file. | `store_true` |
 | `--split-json-max-size-mb` / `--split-json-size-tolerance-mb` / `--split-json-sections` / `--split-json-threads` | Tune `--split-json-output` chunking (target part size / size tolerance / per-section split / writer threads) for large-graph BloodHound uploads. | tuning |
+
+*Step selectors* (run one stage only)
+
+| Flag(s) | Description | Details |
+| --- | --- | --- |
 | `--groups` | Run only the users/groups mapping step. | `store_true`; step selector |
 | `--iam-bindings` | Run only the IAM bindings graph step. | `store_true`; step selector |
 | `--inferred-permissions` | Run only the inferred credential-permissions graph step. | `store_true`; step selector |
 | `--resource-expansion` | Run only the resource expansion graph step. | `store_true`; step selector |
-| `-v`, `--debug` | Enable verbose graph-build logging. | `store_true` |
 
 **Example Module Commands**
 
@@ -189,15 +206,15 @@ modules run process_og_gcpwn_data --reset --expand-inherited -o ./OUTPUT_DIR
 | Flag(s) | Description | Details |
 | --- | --- | --- |
 | `--graph-json` | Exported OpenGraph JSON file, **or** a directory of `--split-json-output` parts. | required; a directory merges every part and skips the split manifest |
-| `--to-role` | Target a role, e.g. `roles/owner`. For a **basic role** (`roles/owner`/`editor`/`viewer`) this also targets the bindings that can **set that scope's IAM** (setIamPolicy / createPolicyBinding / updatePolicyBinding) — so you get direct holders **and** anyone who can grant themselves the role, not just direct holders (editor-only reach is excluded). | repeatable / comma-separated; matches full name or short name |
+| `--to-role` | Target a role, e.g. `roles/owner`. For a **basic role** this also targets whoever can set that scope's IAM (grant themselves the role) — see [Targeting notes](#user-content-targeting-notes). | repeatable / comma-separated; matches full name or short name |
 | `--to-sa` | Target service accounts matching a substring. | repeatable |
 | `--to-kind` | Target every node of a kind, e.g. `GCPBucket`, `GCPSecret`. | repeatable |
 | `--to-node` | Target an exact node id. | repeatable |
 | `--to-any` | Target **every** privilege endpoint (all role bindings + all service accounts). Shortest mode shows one path per principal to the nearest; add `--all-paths` for every privilege. | `store_true` |
-| `--at-scope` | Restrict targets to a scope **and everything under it**, e.g. `projects/PROJECT_ID`, `folders/FOLDER_ID`, `organizations/ORG_NUMBER`; the bare id (`PROJECT_ID`) or a project number also work. Combine with `--to-role`/`--to-kind`/`--to-sa` for a focused query (e.g. "who can reach roles/owner on this project"). | optional |
-| `--exact-scope` | With `--at-scope`, match only targets whose **own** scope is exactly that scope — not grants/resources inherited into descendants (e.g. owner ON the org, not owner inherited into its folders/projects). | `store_true`; no effect without `--at-scope` |
+| `--at-scope` | Restrict targets to a scope **and everything under it** (`projects/…`, `folders/…`, `organizations/…`; bare id or project number also work). Combine with `--to-role`/`--to-kind`/`--to-sa`. | optional |
+| `--exact-scope` | With `--at-scope`, match only targets whose **own** scope is exactly that scope, not inherited into descendants — see [Targeting notes](#user-content-targeting-notes). | `store_true`; no effect without `--at-scope` |
 | `--from` | Only start paths at principals matching a substring. | repeatable; default is every principal |
-| `--exclude-node` | Drop any path that starts at, ends at, or passes through a node whose id matches this substring (case-insensitive). The matched nodes are treated as absent from the graph. Use it to prune a noisy break-glass account or a known-benign pivot. | repeatable / comma-separated |
+| `--exclude-node` | Drop any path starting at, ending at, or passing through a node whose id matches this substring (case-insensitive); matched nodes are treated as absent. See [Targeting notes](#user-content-targeting-notes). | repeatable / comma-separated |
 | `--all-paths` | Enumerate **every** path, not just the shortest per principal. | `store_true`; slower, budgeted |
 | `--max-depth` | Max hops to follow. | default `12` (shortest mode) / `8` (`--all-paths`) |
 | `--max-paths` | Cap on paths shown; also the detail cap in the default mode. | default `500` |
@@ -214,6 +231,12 @@ modules run process_og_gcpwn_data --reset --expand-inherited -o ./OUTPUT_DIR
 | `--stats` | Print graph configuration and edge-kind histogram, then exit. | `store_true` |
 | `--output` | Write the report to a file instead of stdout. | optional path |
 | `-v`, `--debug` | Verbose output. | `store_true` |
+
+#### Targeting notes
+
+- **`--to-role` on a basic role** (`roles/owner`/`editor`/`viewer`) also targets the bindings that can **set that scope's IAM** (`setIamPolicy` / `createPolicyBinding` / `updatePolicyBinding`) — so you get direct holders **and** anyone who can grant themselves the role, not just direct holders (editor-only reach is excluded).
+- **`--exact-scope`** matches only targets whose own scope is exactly the `--at-scope` scope — e.g. owner ON the org, not owner inherited into its folders/projects.
+- **`--exclude-node`** is useful to prune a noisy break-glass account or a known-benign pivot out of every path.
 
 **Example Module Commands**
 
@@ -240,12 +263,9 @@ modules run process_og_attack_paths --graph-json ./GRAPH.json \
   --from PRINCIPAL_SUBSTRING --all-paths
 
 # TLDR: See the multi-permission (combo / *_AS_SA) chains -- target the service accounts they reach
+#        (add --exclude-node SUBSTRING to prune a known break-glass / benign pivot)
 modules run process_og_attack_paths --graph-json ./GRAPH.json \
   --to-kind GCPServiceAccount --all-paths
-
-# TLDR: Same, but prune every path through a known break-glass / benign pivot
-modules run process_og_attack_paths --graph-json ./GRAPH.json \
-  --to-kind GCPServiceAccount --all-paths --exclude-node BREAKGLASS_SA_SUBSTRING
 
 # TLDR: Who can reach secrets, following project containment
 modules run process_og_attack_paths --graph-json ./GRAPH.json \
@@ -261,6 +281,9 @@ modules run process_og_attack_paths --graph-json ./GRAPH.json --to-role roles/ow
 # TLDR: A split-JSON export -- point at the directory, not a file
 modules run process_og_attack_paths --graph-json ./OUTPUT_DIR/split_json/
 ```
+
+<details>
+<summary><strong>Reading and tuning the output</strong> — annotated sample, hop counting, performance, notes</summary>
 
 **How to read the output**
 
@@ -307,3 +330,5 @@ Reading the 2-hop path above: `ATTACKER_SA` cannot touch the project directly, b
 - `--to-kind GCPBucket` may legitimately return nothing: buckets are often only reachable through project containment. Add `--include-containment` to follow `ExistsInProject`.
 - Google service agents are real principals and real paths, but they are usually expected by design. `--exclude-service-agents` removes them as path *sources* so the human-owned identities stand out.
 - `Cross-Project ActAs Observed` only counts project ids that actually exist in the graph, so a project *number* (the same project spelled differently) or a Google-owned service-agent tenant such as `gcp-sa-aiplatform` is never reported as a separate project.
+
+</details>

@@ -75,7 +75,10 @@ modules run enum_cloudstorage --buckets --iam
 modules run enum_gcp --iam
 ```
 
-#### Modules with `--iam` Support
+To instead brute-force the **full** permission catalog at a project/folder/org scope (via `--all-permissions` on `enum_resources`), see [Common Use Cases — Use Case 3](Common-Use-Cases#user-content-use-case-3-brute-force-permissions-path).
+
+<details>
+<summary><strong>Modules with <code>--iam</code> Support</strong> (per-module <code>testIamPermissions</code> coverage)</summary>
 
 | Module | Resources tested with `testIamPermissions` |
 | --- | --- |
@@ -111,22 +114,17 @@ modules run enum_gcp --iam
 | `enum_vertex` | Vertex AI resources |
 | `enum_workstations` | Workstation configs, workstations |
 
+</details>
+
 ## Running Any Module
 
-Every module runs three ways:
+Every module runs three ways (shared options are the [Runner Flags](#user-content-runner-flags) table above):
 
 - **In the REPL:** `modules run <module_name> [flags]`
-- **Non-interactive (authenticated):** `gcpwn --module <module_name> --workspace WORKSPACE_NAME --cred CRED_NAME [project selector] [flags]` — workspace and credential must already exist (set up via the REPL first). See [Common Use Cases — Non-Interactive Run](Common-Use-Cases#use-case-2-non-interactive-no-repl-run).
+- **Non-interactive (authenticated):** `gcpwn --module <module_name> --workspace WORKSPACE_NAME --cred CRED_NAME [project selector] [flags]` — workspace and credential must already exist (set up via the REPL first). See [Common Use Cases — Non-Interactive Run](Common-Use-Cases#user-content-use-case-2-non-interactive-no-repl-run).
 - **Non-interactive (unauthenticated):** `gcpwn --module <unauth_module> [flags]`
 
-Common flags across most enumeration modules:
-
-- **Project scope:** `--project-id` / `--project-ids` / `--project-id-file`, `--current-project`, or `--all-projects`.
-- **Region/zone scope:** `--all-regions` / `--all-zones`, or `--regions-list` / `--zones-list` (comma lists), or `--regions-file` / `--zones-file`.
-- **`--get`** hydrate full per-resource detail; **`--iam`** run `testIamPermissions` per resource; **`--download`** save fetched payloads/loot to disk (module-specific); **`-v` / `--debug`** verbose.
-- **Component selectors** (`--<component>`) limit an enumerator to specific resource types; omit to run all.
-
-**Resuming a long run (token-based):** `enum_all` / `enum_gcp` (with `--parallel-services N`), `enum_gcp_policy_bindings`, and `enum_google_workspace` record each completed work unit keyed by a per-run **token** printed at run start. A plain re-run starts fresh. Pass `--resume <token>` to continue an interrupted run.
+**Resuming a long run:** `enum_all` / `enum_gcp` / `enum_gcp_policy_bindings` / `enum_google_workspace` print a per-run resume token; pass `--resume <token>` to continue an interrupted run. See [Authentication Reference — Resuming Long Runs](Authentication-Reference#user-content-resuming-long-runs).
 
 For the full per-module flag reference, see:
 - [Enumeration Module Reference](Enumeration-Module-Reference) — all `enum_*`, workspace, and unauthenticated modules

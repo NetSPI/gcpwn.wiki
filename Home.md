@@ -41,69 +41,25 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 
 ## Module Layout
 
-Modules live under `gcpwn/modules/` in four top-level areas:
-
-- `gcp/` — 65 per-service directories (one folder per GCP service) holding
-  `enumeration`, `exploit`, and `unauthenticated` modules.
-- `workspace/` — Google Workspace modules split by API: `cloud_identity/`
-  (Cloud Identity groups/memberships/users), `directory/` (Admin SDK Directory:
-  admin roles, org units, domains, mobile devices, OAuth tokens),
-  `groups_settings/`, `data_transfer/`, and `apps/drive/` (the Google Drive
-  data plane: `enum_drive`).
-- `everything/` — cross-cutting modules: `enum_all`, `enum_gcp`,
-  `enum_google_workspace`, `enum_gcp_policy_bindings`, `exploit_gcp_setiampolicy`,
-  `process_gcp_iam_bindings`.
-- `opengraph/` — the BloodHound OpenGraph generator
-  (`process_og_gcpwn_data`, `process_og_node_color_images`), plus text-based attack-path
-  analysis when the BloodHound UI is too slow or the graph too large (`process_og_attack_paths`).
-
-These are Python namespace packages. Dotted module paths follow the folder
-layout, e.g. `gcpwn.modules.gcp.<service>.enumeration.enum_<service>`. The
-authoritative module list lives in `gcpwn/mappings/module_mappings.json`.
+Modules live under `gcpwn/modules/` in four top-level areas — `gcp/` (per-service
+`enumeration`/`exploit`/`unauthenticated` modules), `workspace/` (Cloud Identity +
+Admin SDK Directory, split by API), `everything/` (cross-cutting runners like
+`enum_all`/`enum_gcp`/`process_gcp_iam_bindings`), and `opengraph/` (the BloodHound
+graph generator + text attack-path analysis). These are Python namespace packages;
+the authoritative module list lives in `gcpwn/mappings/module_mappings.json`. See the
+[Module Development Guide](Module-Development-Guide) for the full layout and dotted-path
+conventions.
 
 ## Service Coverage
 
-Alongside long-standing services (Compute, Cloud Storage, IAM, Resource
-Manager, Cloud Functions, Cloud Run, BigQuery, Pub/Sub, KMS, Secret Manager,
-GKE, Cloud SQL, and more), recent additions include:
+65 GCP services plus Google Workspace — see the [Enumeration Module Reference](Enumeration-Module-Reference)
+for the full list. Cloud Asset Inventory is available as an opt-in pull that upserts into
+the shared workspace tables (force-multiplier + fallback).
 
-- Cloud Scheduler, Cloud Workflows, Eventarc — surface the service account each
-  job / workflow / trigger runs as (a priv-esc signal).
-- Cloud Spanner, AlloyDB — database instances and nested databases/instances.
-- Organization Policy — which guardrails (constraints) are enforced, so you can
-  see which attack paths are blocked.
-- Cloud Asset Inventory — opt-in org/folder/project pull of resources + IAM
-  policies into the shared workspace tables (force-multiplier + fallback).
-- Cloud Workstations, Cloud Billing, Cloud Shell.
-- Cloud Logging — sinks (export destinations + writer SA), buckets, log names,
-  metrics, and on `--download` recent log entries.
-- Memorystore for Redis Cluster — a new `--clusters` component in the existing
-  Memorystore module.
+## Quick Start
 
-## Recommended Baseline Run
-
-Launch gcpwn (`python -m gcpwn`), then — at the interactive prompt, after creating a
-workspace and loading a credential (see [Getting Started](Getting-Started)) — run:
-
-```bash
-modules run enum_gcp --iam
-modules run enum_gcp_policy_bindings --ensure-tree
-modules run process_gcp_iam_bindings
-modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
-```
-
-Import the resulting `Bloodhound_Output/opengraph_Bloodhound_Output.json` into BloodHound CE — or analyze the attack paths as **text** without the UI:
-
-```bash
-modules run process_og_attack_paths --graph-json ./Bloodhound_Output/opengraph_Bloodhound_Output.json --to-role roles/owner
-```
-
-Export collected data:
-
-```bash
-data export csv
-data export json
-data export excel
-```
-
-If your goal is custom attack-path modeling, go directly to [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).
+Launch gcpwn (`python -m gcpwn`), create a workspace, and load a credential, then run a
+baseline enumeration → IAM processing → OpenGraph build. The full step-by-step is on
+[Getting Started](Getting-Started#user-content-first-interactive-session). If your goal is
+custom attack-path modeling, go directly to
+[OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).

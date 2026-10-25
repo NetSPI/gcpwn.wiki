@@ -4,6 +4,30 @@
 
 ---
 
+## Table of Contents
+
+- [TL;DR — The 10 Things You Must Know](#user-content-tldr--the-10-things-you-must-know)
+- [Graph Model](#user-content-graph-model)
+- [Node Kinds](#user-content-node-kinds)
+- [Edge Kinds (Non-Rule)](#user-content-edge-kinds-non-rule)
+- [Rule File Architecture](#user-content-rule-file-architecture)
+- [Single-Permission Rules](#user-content-single-permission-rules)
+- [Combo Rules — Two Variants](#user-content-combo-rules--two-variants)
+- [Combo Rules — via=capability (CREATE Paths)](#user-content-combo-rules--viacapability-create-paths)
+- [GCPIamCapability Node Identity](#user-content-gcpiamcapability-node-identity)
+- [Combo Rules — via=resource (UPDATE/Existing Paths)](#user-content-combo-rules--viaresource-updateexisting-paths)
+- [Stage 4: RunsAs Edges](#user-content-stage-4-runsas-edges--what-they-are-and-are-not)
+- [Combo Rule Inventory](#user-content-combo-rule-inventory)
+- [include_all_only Gating](#user-content-include_all_only-gating)
+- [Inheritance and Ancestor Fan-Out](#user-content-inheritance-and-ancestor-fan-out)
+- [Collapsed Role Edges](#user-content-collapsed-role-edges)
+- [actAs Fan-Out: SA-Level vs Project-Level Bindings](#user-content-actas-fan-out-sa-level-vs-project-level-bindings)
+- [setIamPolicy Target Resolution](#user-content-setiampolicy-target-resolution)
+- [Adding a New PE Rule — Checklist](#user-content-adding-a-new-pe-rule--checklist)
+- [Common Mistakes](#user-content-common-mistakes)
+
+---
+
 ## TL;DR — The 10 Things You Must Know
 
 1. **IAM bindings are nodes, not edges.** Every attack path goes `principal → binding-node → target`, never directly `principal → target`.
@@ -102,17 +126,11 @@ These structural edge kinds are emitted by the pipeline stages. They use camelCa
 | `CanJoin` | Public/org-domain → self-join-open group |
 | `CanRead` | `GCPAllUsers` → public Drive file |
 
+The identity/membership edge **definitions** (super-admin `CanImpersonate` / `CanResetPassword`, DWD, `MemberOf`, `CanJoin`, `CanRead`) are canonical in [OpenGraph - Node/Edge Tables > Identity / Membership Edges](OpenGraph-Node-Edge-Tables#user-content-identity--membership-edges); the `MemberOfPrincipalSet` CRM service-account principal sets are canonical in [Cloud Resource Manager ServiceAccount Principal Sets](OpenGraph-Node-Edge-Tables#user-content-cloud-resource-manager-serviceaccount-principal-sets).
+
 ### WIF Exposure Badge
 
-Stage 4 tags each `GCPWorkloadIdentityProvider` / `GCPExternalIdentitySource` with blue-team-readable properties so an analyst can see at a glance how open a federation path is:
-
-| Property | Meaning |
-| --- | --- |
-| `wif_exposure_tier` | How broad the trust is: `external_unscoped` (widest), `external_conditioned`, `external_unresolved`, `external_scoped`, `external_pinned` (narrowest) |
-| `wif_exposure_source` | Where the identity comes from (e.g. the provider's issuer / IdP) |
-| `wif_exposure` | Combined badge, `tier:source` |
-
-`allUsers` is the only principal ever described as "anonymous"; broad-but-authenticated WIF trust is `external_unscoped`, not anonymous.
+Stage 4 tags each `GCPWorkloadIdentityProvider` / `GCPExternalIdentitySource` with blue-team-readable `wif_exposure_tier` / `wif_exposure_source` / `wif_exposure` properties so an analyst can see at a glance how open a federation path is (`external_unscoped` widest → `external_pinned` narrowest). `allUsers` is the only principal ever described as "anonymous"; broad-but-authenticated WIF trust is `external_unscoped`, not anonymous. The full badge table and the WIF pool/provider/selector graph shapes are canonical in [OpenGraph - Node/Edge Tables > Workload Identity Pools and Providers](OpenGraph-Node-Edge-Tables#user-content-workload-identity-pools-and-providers).
 
 ---
 
@@ -144,7 +162,7 @@ Rules are organized by category, each grouped one level deeper by target service
 - No `requires` → single-permission rule
 - Has `requires` → combo rule
 
-Default category loaded: `priv_escalation` **only**. `sensitive_resource_access` is opt-in via `--edge-categories` — **except** `CAN_READ_SECRET_DATA`, which is flagged `default_include: true` and rides along in the default edge set (the one resource-access edge on by default). The rest of `sensitive_resource_access` and all of `storage_read_access` require `--edge-categories sensitive_resource_access` / `storage_read_access` (or `--edge-categories all`).
+Default category loaded: `priv_escalation` **only**. `sensitive_resource_access` is opt-in via `--edge-categories` — **except** `CAN_READ_SECRET_DATA`, which is flagged `default_include: true` and rides along in the default edge set (the one resource-access edge on by default). The rest of `sensitive_resource_access` and all of `storage_read_access` require `--edge-categories sensitive_resource_access` / `storage_read_access` (or `--edge-categories all`). For the full default-set rationale see [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior); for the opt-in category tiers see [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories).
 
 ---
 
@@ -181,7 +199,7 @@ Six `CAN_MODIFY_*_IAM` rules are flagged `sa_token_theft_without_actas: false` (
 - `CAN_MODIFY_CLOUD_RUN_JOB_IAM` (`"partial"`)
 - `CAN_MODIFY_CLOUD_RUN_FUNCTION_IAM`
 
-Kept in the default graph (`sa_token_theft_without_actas: true`): the org/folder/project/SA setIamPolicy rules (`CAN_MODIFY_ORG_IAM`, `CAN_MODIFY_FOLDER_IAM`, `CAN_MODIFY_PROJECT_IAM`, `CAN_MODIFY_SA_IAM`) and `CAN_MODIFY_SECRET_MANAGER_SECRET_IAM`.
+Kept in the default graph (`sa_token_theft_without_actas: true`): the org/folder/project/SA setIamPolicy rules (`CAN_MODIFY_ORG_IAM`, `CAN_MODIFY_FOLDER_IAM`, `CAN_MODIFY_PROJECT_IAM`, `CAN_MODIFY_SA_IAM`) and `CAN_MODIFY_SECRET_MANAGER_SECRET_IAM`. For which scope node each setIamPolicy edge lands on, see [setIamPolicy Target Resolution](#user-content-setiampolicy-target-resolution).
 
 **There is no `edge_type` field in any single-perm rule.** The emitted edge kind equals the rule name.
 
@@ -208,6 +226,11 @@ GCPServiceAccount: sa@example-project.iam.gserviceaccount.com
 
 ### setIamPolicy Example (CAN_MODIFY_PROJECT_IAM)
 
+`on: "project"` names the scope type, so the edge lands on the matching scope node: `CAN_MODIFY_PROJECT_IAM` → `GCPProject`, `CAN_MODIFY_FOLDER_IAM` (`on: "folder"`) → `GCPFolder`, `CAN_MODIFY_ORG_IAM` (`on: "org"`) → `GCPOrganization`. See [setIamPolicy Target Resolution](#user-content-setiampolicy-target-resolution) for the full target-node table.
+
+<details>
+<summary>Example JSON</summary>
+
 ```json
 "CAN_MODIFY_PROJECT_IAM": {
   "permissions": ["resourcemanager.projects.setIamPolicy"],
@@ -217,7 +240,7 @@ GCPServiceAccount: sa@example-project.iam.gserviceaccount.com
 }
 ```
 
-`on: "project"` names the scope type, so the edge lands on the matching scope node: `CAN_MODIFY_PROJECT_IAM` → `GCPProject`, `CAN_MODIFY_FOLDER_IAM` (`on: "folder"`) → `GCPFolder`, `CAN_MODIFY_ORG_IAM` (`on: "org"`) → `GCPOrganization`.
+</details>
 
 ### Single-Permission Rule Inventory
 
@@ -235,25 +258,39 @@ Representative `priv_escalation` single-perm rules: `CAN_IMPERSONATE_SA`, `CAN_C
 
 > **Note:** `CAN_SIGN_JWT_AS_SA` / `CAN_SIGN_BLOB_AS_SA` and the old `CAN_CREATE_SA_HMAC_KEY` / `CAN_CREATE_CLOUDBUILD_DEFAULT_IDENTITY` single-perm rules are **no longer in the rule set** — do not re-add them from memory.
 
-To print the authoritative, current list:
+The complete per-category inventory (every edge kind, permission, and target) is canonical in [OpenGraph - Node/Edge Tables > Dangerous Rule Edges](OpenGraph-Node-Edge-Tables#user-content-dangerous-rule-edges).
+
+<details id="print-current-rule-set">
+<summary>Print the current rule set (single-perm + combo) from <code>og_defined_edges.json</code></summary>
 
 ```bash
 python3 - <<'PY'
 import json
 d = json.load(open('gcpwn/mappings/og_defined_edges.json'))
-def walk(node):
+def walk(node, singles, combos):
     for name, r in node.items():
         if not isinstance(r, dict):
             continue
-        if 'permissions' in r and 'requires' not in r:
-            print(name, r.get('permissions'), 'include_all_only' if r.get('include_all_only') else '')
-        elif 'permissions' not in r and 'requires' not in r:
-            walk(r)  # subcategory
+        if r.get('requires'):
+            combos.setdefault(r.get('via', '?'), []).append(name)
+        elif 'permissions' in r:
+            singles.append((name, r.get('permissions'), 'include_all_only' if r.get('include_all_only') else ''))
+        else:
+            walk(r, singles, combos)  # subcategory
 for cat in ('priv_escalation', 'sensitive_resource_access', 'storage_read_access'):
-    print(f'== {cat} ==')
-    walk(d.get(cat, {}))
+    singles, combos = [], {}
+    walk(d.get(cat, {}), singles, combos)
+    print(f'== {cat}: single-perm ==')
+    for n, p, flag in singles:
+        print(' ', n, p, flag)
+    for via, names in combos.items():
+        print(f'== {cat}: combo via={via} ({len(names)}) ==')
+        for n in sorted(names):
+            print('  ', n)
 PY
 ```
+
+</details>
 
 ---
 
@@ -466,28 +503,7 @@ The relationship between the two:
 
 ## Combo Rule Inventory
 
-`priv_escalation` holds **46 `via=capability`** combo rules (CREATE-a-new-resource paths) and **6 `via=resource`** combo rules (use-an-existing-resource paths). (These 52 combo rules plus the 32 single-perm rules are the "32 single-permission rules / 52 combo rules" line printed at run time — a count of rules **evaluated**, not edge kinds **graphed**; the 6 resource-only setIamPolicy rules are trimmed from the default graph unless `--include-resource-iam` is passed.) The capability set is large and grows most releases (Cloud Function/Run/Build, Scheduler, Tasks, Workflows, Batch, Dataproc, Dataflow, Dataplex, Vertex AI, App Engine, Composer, Workbench/Notebooks, TPU, Workstations, Data Fusion, Cloud Deploy, Deployment/Infra Manager, VM Migration, API Gateway, Firebase, WIF impersonation, …), so it is not hand-listed here. Print the current set:
-
-```bash
-python3 - <<'PY'
-import json
-d = json.load(open('gcpwn/mappings/og_defined_edges.json'))
-def walk(node, out):
-    for name, r in node.items():
-        if not isinstance(r, dict):
-            continue
-        if r.get('requires'):
-            out.setdefault(r.get('via', '?'), []).append(name)
-        elif 'permissions' not in r:
-            walk(r, out)
-out = {}
-walk(d['priv_escalation'], out)
-for via, names in out.items():
-    print(f'== via={via} ({len(names)}) ==')
-    for n in sorted(names):
-        print(' ', n)
-PY
-```
+`priv_escalation` holds **46 `via=capability`** combo rules (CREATE-a-new-resource paths) and **6 `via=resource`** combo rules (use-an-existing-resource paths). The capability set is large and grows most releases (Cloud Function/Run/Build, Scheduler, Tasks, Workflows, Batch, Dataproc, Dataflow, Dataplex, Vertex AI, App Engine, Composer, Workbench/Notebooks, TPU, Workstations, Data Fusion, Cloud Deploy, Deployment/Infra Manager, VM Migration, API Gateway, Firebase, WIF impersonation, …), so it is not hand-listed here. The full combo-rule inventory grouped by service is canonical in [OpenGraph - Node/Edge Tables > Dangerous Rule Edges](OpenGraph-Node-Edge-Tables#user-content-default-multi-permission-rule-edges-combo-targets); print the current set from your own rule file with the [rule-set snippet](#user-content-single-permission-rule-inventory) under Single-Permission Rule Inventory.
 
 ### via=resource (UPDATE / existing-resource paths) — 6 rules
 
@@ -503,19 +519,6 @@ The intermediate node is a real enumerated resource; every `requires` group carr
 | `CREATE_CLOUDTASKS_TASK_ON_EXISTING_QUEUE_AS_SA` | `cloudtasksqueue` | Enqueue a task on an existing queue that runs as target SA |
 
 > **Note:** the old `IAP_TUNNEL_TO_VM_SA` rule is **no longer in the rule set** — do not re-add it from memory.
-
----
-
-## Key Rules
-
-1. **`GCPIamCapability` is a combo-only construct.** It appears only in `via=capability` paths as the intermediate hop node. Single-perm rules go directly from `GCPIamSimpleBinding` to the target.
-2. **`via` is allowed on single-perm rules, not combo-only.** It is parsed and honored on single-perm rules to steer the edge onto a real enumerated resource (`via: "resource"`) or a capability node (`via: "capability"`) instead of the scope node; 14 single-perm rules use it today. It is not ignored.
-3. **`via=resource` requires `on` in every `requires` group.** Without it, `hop_selector` is empty and the intermediate node resolves to the project scope instead of the target resource.
-4. **No rule has an `edge_type` field.** The edge kind for both hops in a combo rule equals the rule name. The parser defaults to the rule name when `edge_type` is absent.
-5. **`setIamPolicy` rules target scope nodes, not SA nodes.** `CAN_MODIFY_PROJECT_IAM` → `GCPProject`. `CAN_MODIFY_FOLDER_IAM` → `GCPFolder`. `CAN_MODIFY_ORG_IAM` → `GCPOrganization`.
-6. **`RunsAs` edge resolution and combo `act_as` resolution are independent.** The `act_as` group provides SA targets directly from IAM permission matches. `RunsAs` edges are topology edges in the final graph.
-7. **New `via=resource` resource types need `RunsAs` emission in stage 4.** Add a `_add_<resource>_runs_as_edges()` function and call it from `stage_4_resource_expansion.py`.
-8. **`CAN_READ_SECRET_DATA` is in `sensitive_resource_access`, not `priv_escalation`.** Only `priv_escalation` loads by default; `sensitive_resource_access` is opt-in via `--edge-categories`. `CAN_READ_SECRET_DATA` is the one exception — it carries `default_include: true`, so it rides along in the default edge set while the rest of its category stays opt-in.
 
 ---
 
@@ -536,9 +539,7 @@ Rules with `"include_all_only": true` are suppressed in default output. They onl
 
 ## Inheritance and Ancestor Fan-Out
 
-**Without `--expand-inherited`:** A binding at `folder:F` creates one binding node for `folder:F`. Dangerous-rule edges fire against that folder scope only.
-
-**With `--expand-inherited`:** A binding at `folder:F` fans down to every descendant project and resource. Each descendant binding node gets a `#src:<original-scope>` provenance suffix in its ID. Inherited nodes are distinct from direct bindings.
+With `--expand-inherited`, an ancestor (org/folder) binding fans down to every descendant project and resource; each descendant binding node gets a `#src:<original-scope>` provenance suffix and its own dangerous edges (including `setIamPolicy` edges — e.g. an org-level `CAN_MODIFY_FOLDER_IAM` becomes an edge to every folder, not just the org node). Without the flag, the binding stays attached to the ancestor only.
 
 | Scope of original binding | Without `--expand-inherited` | With `--expand-inherited` |
 | --- | --- | --- |
@@ -546,21 +547,15 @@ Rules with `"include_all_only": true` are suppressed in default output. They onl
 | `folders/FOLDER_ID` | One node at the folder | Fans to all child projects and resources |
 | `projects/PROJECT_ID` | One node at the project | No change (project is the leaf of inheritance) |
 
-`--expand-inherited` also affects `setIamPolicy` rules. An org-level `CAN_MODIFY_FOLDER_IAM` binding becomes a `CAN_MODIFY_FOLDER_IAM` edge to every folder in the org (not just the org node).
+The full `#src:` provenance mechanics and usage guidance are canonical in [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All).
 
 ---
 
 ## Collapsed Role Edges
 
-For `roles/owner` and `roles/editor` grants, individual dangerous-rule edges collapse into a single high-signal edge per path:
-- `roles/owner` → `ROLE_OWNER`
-- `roles/editor` → `ROLE_EDITOR`
+For `roles/owner` / `roles/editor` grants, the individual dangerous-rule edges collapse into a single `ROLE_OWNER` / `ROLE_EDITOR` edge (carrying `dangerous_rule_names` / `dangerous_edge_types` / `dangerous_rule_descriptions` properties). By default these fan out only to service accounts and org/folder/project scope nodes — owner/editor hold `actAs` + `serviceAccountKeys.create`, so the SA edge and self-grant-at-scope edge are the real escalation; fan-out to other resources is trimmed unless `--include-resource-iam` is passed. Combo (`*_AS_SA`) edges are **exempt** from collapse, so they stay visible even when the grant source is `roles/owner`.
 
-The collapsed edge carries edge properties: `dangerous_rule_names`, `dangerous_edge_types`, `dangerous_rule_descriptions`.
-
-**Default fan-out restriction.** By default, `ROLE_OWNER` / `ROLE_EDITOR` edges fan out only to **service accounts** and **org/folder/project scope nodes** (`GCPServiceAccount`, `GCPOrganization`, `GCPFolder`, `GCPProject`). owner/editor both hold `iam.serviceAccounts.actAs` + `serviceAccountKeys.create`, so the real PE is the owner/editor → SA edge plus the self-grant-at-scope edge; those are kept. Their fan-out to non-identity resources (VMs, buckets, KMS keys, Cloud Run, etc.) is pure resource control and is **trimmed from the default graph** — pass `--include-resource-iam` to keep it.
-
-**Combo rules are EXEMPT from collapse.** `ROLE_OWNER` never replaces a `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` or `RESET_COMPUTE_STARTUP_SA` edge. Combo paths remain visible even when the grant source is `roles/owner`.
+Full collapse mechanics and fan-out rationale are canonical in [OpenGraph - Node/Edge Tables > Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges).
 
 ---
 

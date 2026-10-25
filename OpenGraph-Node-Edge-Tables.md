@@ -97,7 +97,7 @@ Resource node kinds come from `gcp_resource_node_type()` (`RESOURCE_TOKEN_TO_NOD
 
 ## Identity / Membership Edges
 
-Seeded in `stage_1_principals.py` from Workspace and IAM data:
+Seeded in `stage_1_principals.py` from Workspace and IAM data. All of these edges are **add-only**: each stays absent until its source Workspace data has been enumerated, so older graphs are byte-for-byte unchanged.
 
 | Edge Type | Meaning | Triggered by |
 | --- | --- | --- |
@@ -111,10 +111,7 @@ Seeded in `stage_1_principals.py` from Workspace and IAM data:
 | `CanJoin` | A self-join-open group can be joined by the broadest allowed principal (`GCPAllUsers` for `ANYONE_CAN_JOIN`, `PrincipalsInOrg` for `ALL_IN_DOMAIN_CAN_JOIN`) -> group | `workspace_group_settings`; no-op otherwise |
 | `CanRead` | A public / anyone-with-link Drive file is readable by anyone (`GCPAllUsers` -> `GoogleDriveFile`) | `workspace_drive_files` (from `enum_drive`); no-op otherwise |
 
-Notes:
-
-- `CanImpersonate` / `CanResetPassword`, `DomainWideDelegateTo` / `DelegatesInto` / `WorkspaceMember`, `CanJoin`, and `CanRead` are all add-only and stay absent until their source Workspace data has been enumerated, so older graphs are byte-for-byte unchanged.
-- Convenience members (`projectOwner/Editor/Viewer`) are skipped as group-membership endpoints; they are already expanded to concrete principals upstream.
+Note: convenience members (`projectOwner/Editor/Viewer`) are skipped as group-membership endpoints; they are already expanded to concrete principals upstream.
 
 ## Inferred Permission Edges
 
@@ -187,7 +184,10 @@ Interpretation note:
 - It shows that a provider exists and which pool it belongs to.
 - It does not yet imply that any external identity can actually federate or that any service account impersonation path exists.
 
-OpenGraph also enriches workload identity pool principals seen in IAM bindings:
+OpenGraph also enriches workload identity pool principals seen in IAM bindings (subject / group / attribute / pool-wide `/*` selectors, plus GKE `svc.id.goog` forms).
+
+<details>
+<summary>Recognized principal / principalSet selector URI forms</summary>
 
 - `principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/subject/<SUBJECT>`
 - `principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/group/<GROUP_ID>`
@@ -198,6 +198,8 @@ OpenGraph also enriches workload identity pool principals seen in IAM bindings:
 - `principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<PROJECT_ID>.svc.id.goog/kubernetes.cluster/https://container.googleapis.com/v1/projects/<PROJECT_ID>/locations/<LOCATION>/clusters/<CLUSTER_NAME>`
 - Legacy GKE format: `serviceAccount:<PROJECT_ID>.svc.id.goog[<NAMESPACE>/<KSA>]`
 
+</details>
+
 Graph shape:
 
 ```text
@@ -206,26 +208,16 @@ principal://... or principalSet://...
   -> workload identity pool
 ```
 
-Provider nodes are also enriched with configuration metadata such as:
+Provider nodes are also enriched with configuration metadata, and classified into a recognized `provider_source_kind`.
 
-- `provider_source_kind`
-- `provider_type`
-- `issuer_uri`
-- `allowed_audiences`
-- `attribute_mapping`
-- `attribute_condition`
-- `has_attribute_condition`
+<details>
+<summary>Provider-node metadata properties and recognized source kinds</summary>
 
-Currently recognized `provider_source_kind` values in the graph:
+Metadata properties: `provider_source_kind`, `provider_type`, `issuer_uri`, `allowed_audiences`, `attribute_mapping`, `attribute_condition`, `has_attribute_condition`.
 
-- `github`
-- `gitlab`
-- `terraform`
-- `aws`
-- `azure`
-- `saml`
-- `oidc`
-- `unknown`
+Recognized `provider_source_kind` values: `github`, `gitlab`, `terraform`, `aws`, `azure`, `saml`, `oidc`, `unknown`.
+
+</details>
 
 For providers that have no attribute condition, OpenGraph emits a broad-trust external-source warning node and a `CanFederateWith` edge. The external-source node kind depends on the provider classification:
 
@@ -240,13 +232,8 @@ AzureNoCondition / SAMLNoCondition / OIDCNoCondition / ProviderNoCondition
 
 Selector interpretation note:
 
-- `subject`, `group`, and `attribute.NAME` selectors are only fully satisfiable when at least one provider in the pool maps the corresponding value.
-- For GKE-managed pools (`<PROJECT_ID>.svc.id.goog`), GKE selector kinds are treated as natively supported (`kubernetes.serviceaccount.name`, `kubernetes.serviceaccount.uid`, `kubernetes.namespace`, `kubernetes.cluster`) even when external-provider mappings are not present.
-- OpenGraph records whether the selector appears supported by the currently discovered provider mappings with properties such as:
-  - `wif_selector_supported`
-  - `wif_selector_support_status`
-  - `wif_selector_support_reason`
-  - `wif_supporting_provider_names`
+- `subject`, `group`, and `attribute.NAME` selectors are only fully satisfiable when at least one provider in the pool maps the corresponding value. GKE-managed pools (`<PROJECT_ID>.svc.id.goog`) treat GKE selector kinds (`kubernetes.serviceaccount.name` / `.uid`, `kubernetes.namespace`, `kubernetes.cluster`) as natively supported even without external-provider mappings.
+- Whether a selector looks supported by the discovered provider mappings is recorded on properties `wif_selector_supported`, `wif_selector_support_status`, `wif_selector_support_reason`, and `wif_supporting_provider_names`.
 
 At-a-glance exposure badge. Each WIF principalSet node also carries a blue-team **exposure** read — `wif_exposure_tier`, `wif_exposure_source`, and a combined `wif_exposure` (`tier:source`) — that joins the binding's selector breadth with the pool's providers:
 
@@ -260,14 +247,16 @@ At-a-glance exposure badge. Each WIF principalSet node also carries a blue-team 
 
 `wif_exposure_source` is the IdP (`github`, `gitlab`, `aws`, `oidc`, …). Note: these are federated (signed-identity) sources — the truly anonymous members `allUsers` / `allAuthenticatedUsers` are their own node kinds (`GCPAllUsers` / `GCPAllAuthenticatedUsers`), so no WIF tier is ever labelled "anonymous".
 
-Practical provider-classification note:
+Provider classification is heuristic, by issuer:
 
-- GitHub detection is based on the GitHub Actions OIDC issuer.
-- GitLab detection is based on GitLab OIDC issuer strings.
-- Terraform detection is based on Terraform Cloud issuer strings.
-- Azure detection is based on Microsoft Entra / Azure AD issuer strings.
-- Other OIDC providers fall back to `oidc`.
-- Providers that do not match the current heuristics fall back to `unknown`.
+| `provider_source_kind` | Detected by |
+| --- | --- |
+| `github` | GitHub Actions OIDC issuer |
+| `gitlab` | GitLab OIDC issuer strings |
+| `terraform` | Terraform Cloud issuer strings |
+| `azure` | Microsoft Entra / Azure AD issuer strings |
+| `oidc` | any other OIDC provider (fallback) |
+| `unknown` | matches no current heuristic (fallback) |
 
 ## Dangerous Rule Edges
 
@@ -277,7 +266,9 @@ The emitted edge kind equals the rule name (SCREAMING_SNAKE_CASE) for `priv_esca
 
 Each rule may also carry a `status` field — `CONFIRMED` (abuse reproduced in a real tenant), `VALIDATED` (mechanism verified), or `PROPOSED` (believed-exploitable, not yet live-tested). Status is informational for triage and does **not** change whether the edge is emitted.
 
-> **What's in the default graph.** By default GCPwn graphs the `priv_escalation` rules plus the single `CAN_READ_SECRET_DATA` edge (pulled into the default set by its `default_include` rule flag). The rest of `sensitive_resource_access` and all of `storage_read_access` are opt-in via `--edge-categories`. Two further classes are trimmed from the default graph and shown only with `--include-resource-iam`: the six resource-only `setIamPolicy` edges (bucket / compute / KMS / Cloud Run — `sa_token_theft_without_actas` is `false` or `"partial"`), and `ROLE_OWNER` / `ROLE_EDITOR` fan-out to non-identity resources (VMs/buckets/KMS/etc.). Note: the single-permission / combo rules-checked counts printed to stdout (currently 32 and 52) count rules **evaluated**, not edge kinds graphed.
+Footnote legend (used in the tables below): **§** = resource-only `setIamPolicy` edge, hidden by default, shown with `--include-resource-iam`; **†** = `require_node_sa` (fires only against GKE clusters with a non-default node-pool SA); **‡** = combo rule with `via: resource`.
+
+> **What's in the default graph.** The default graph is the `priv_escalation` rules plus the single `CAN_READ_SECRET_DATA` edge. The `§`/`--include-resource-iam` trimming and the `default_include` exception are called out per-row in the tables below. For the full default-set rationale (and the note that the 32/52 rules-checked counts printed to stdout count rules *evaluated*, not edge kinds graphed) see [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior); for the opt-in `--edge-categories` tiers see [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories).
 
 ### Default single-permission rule edges
 
@@ -340,7 +331,7 @@ Rules marked **§** are resource-only `setIamPolicy` edges (`sa_token_theft_with
 | `READ_WORKSTATION_ACCESS_TOKEN` | `workstations.workstations.use` | workstation | opt-in: `--edge-categories sensitive_resource_access` |
 | `READ_API_KEY_STRING` | `apikeys.keys.getKeyString` | API key | opt-in: `--edge-categories sensitive_resource_access` |
 
-Only `CAN_READ_SECRET_DATA` is in the default graph (its rule carries `default_include: true`, so it loads even though the `sensitive_resource_access` category is not selected by default). The remaining rows in this category are emitted only when `sensitive_resource_access` is requested with `--edge-categories`.
+The `In default graph?` column above says which rows load by default: `CAN_READ_SECRET_DATA` is the one `sensitive_resource_access` edge that rides along (via `default_include`); the rest need `--edge-categories sensitive_resource_access`. See [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories).
 
 **storage_read_access category** (opt-in):
 
@@ -375,13 +366,18 @@ The `via` field in the rule determines the intermediate node type:
 
 Both the intermediate hop and the terminal edge use the rule name as the edge kind. No separate `edge_type` is defined in any current rule.
 
-The priv_escalation category currently defines **52 combo rules** (46 `via: capability`, 6 `via: resource`). Because the exact set changes as services are added, the authoritative list is `og_defined_edges.json`; regenerate the current names any time with:
+The priv_escalation category currently defines **52 combo rules** (46 `via: capability`, 6 `via: resource`). Because the exact set changes as services are added, the authoritative list is `og_defined_edges.json`.
+
+<details>
+<summary>Regenerate the current combo-rule list from <code>og_defined_edges.json</code></summary>
 
 ```bash
 python3 -c "import json;d=json.load(open('gcpwn/mappings/og_defined_edges.json'));\
 [print(s+':', ', '.join(n for n,r in rs.items() if 'requires' in r)) \
  for s,rs in d['priv_escalation'].items() if any('requires' in r for r in rs.values())]"
 ```
+
+</details>
 
 Current combo rules, grouped by service:
 
@@ -423,8 +419,8 @@ For rule definitions and customization workflow, see [OpenGraph - Add Your Own C
 
 ## Conditions and Inheritance (effect on emitted nodes/edges)
 
-- **IAM conditions.** A conditioned binding gets a deterministic node-id suffix `#cond:<10-hex-hash>` and carries `conditional=true`, `condition_expr_raw`, and `condition_hash` (the same expression always yields the same hash → deduplication; distinct expressions yield distinct nodes). By default the condition is recorded but not applied. With `--cond-eval`, a conservative CEL-subset engine narrows conditioned grants to resources matching recognized `resource.name` / `resource.type` predicates — see [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).
-- **Inheritance fan-out.** With `--expand-inherited`, an ancestor (org/folder) binding is fanned down to every descendant scope; each descendant binding node id gets a `@<scope>#src:<source>` provenance suffix and its own dangerous edges. Without it, the ancestor binding stays attached to the ancestor only. A binding that is both inherited and conditioned carries both suffixes: `...#src:<source>#cond:<hash>`.
+- **IAM conditions.** A conditioned binding gets a `#cond:<10-hex-hash>` node-id suffix (plus `conditional=true`, `condition_expr_raw`, `condition_hash`) and is recorded but not applied by default; `--cond-eval` narrows it to matching resources. Full mechanics: [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).
+- **Inheritance fan-out.** With `--expand-inherited`, an ancestor (org/folder) binding fans down to each descendant scope, each descendant node gaining a `@<scope>#src:<source>` provenance suffix and its own dangerous edges; a binding that is both inherited and conditioned carries both suffixes (`...#src:<source>#cond:<hash>`). Full mechanics: [OpenGraph - Inheritance and Include-All](OpenGraph-Inheritance-and-Include-All).
 
 ## Get Exact Types from Your Run
 

@@ -68,45 +68,24 @@ projects set PROJECT_ID
 # Baseline: enumerate all services with IAM checks (no downloads)
 modules run enum_gcp --iam
 
-# Faster: probe enabled APIs first; skip services whose API is not enabled
-modules run enum_gcp --iam --filter-enabled-services
-
-# Faster: run N services in parallel across projects (default is 1 = sequential)
-modules run enum_gcp --iam --parallel-services 4
-
-# Both speed flags together
+# Faster: probe enabled APIs first + run 4 services in parallel
 modules run enum_gcp --iam --filter-enabled-services --parallel-services 4
 
 # Limit to specific services, or run everything except a few (exclusion wins on overlap)
 modules run enum_gcp --iam --modules storage,iam gke
 modules run enum_gcp --iam --dont-modules storage,gke
 
-# Download everything supported (bucket contents, function source, secret values, etc.)
+# Collect artifacts to disk (bucket contents, function source, secret values, etc.)
 modules run enum_gcp --iam --download
-
-# Download lightweight metadata only (configs, IAM policies, small descriptors)
-modules run enum_gcp --iam --download metadata
-
-# Download a specific resource type only (e.g. Cloud Storage blobs or Cloud Run revision env)
-modules run enum_gcp --iam --download buckets
-modules run enum_gcp --iam --download cloudrun_revision_env
-
-# Download everything EXCEPT a specific type (e.g. skip large bucket blobs)
-modules run enum_gcp --iam --download --dont-download buckets
-
-# Download everything EXCEPT multiple types
-modules run enum_gcp --iam --download --dont-download buckets,secrets
-
-# Download everything but cap time per unit to avoid getting stuck on large buckets/services
-modules run enum_gcp --iam --download --download-timeout 120
-
-# Google Drive content is opt-in and separate from --download above.
-# --download-google-drive runs enum_drive --all-users --download in the Workspace phase.
-# Requires enum_all (not enum_gcp) and Workspace admin creds or domain-wide delegation.
-modules run enum_all --iam --download --download-google-drive
 ```
 
-See [Downloads to Disk](Downloads-to-Disk) for the full token list.
+`--download` takes an optional token (`metadata`, `buckets`, `cloudrun_revision_env`, …);
+`--dont-download <tokens>` skips types and `--download-timeout <sec>` caps time per unit. See
+[Downloads to Disk → Download Token Categories](Downloads-to-Disk#user-content-download-token-categories)
+for the full token matrix, and [Getting Started](Getting-Started#user-content-first-interactive-session)
+for the equivalent `enum_all` download permutations. Google Drive content is a separate opt-in:
+`--download-google-drive` runs `enum_drive --all-users --download` in the Workspace phase (requires
+`enum_all` plus Workspace admin creds or domain-wide delegation).
 
 4. Review what was collected:
 
@@ -260,7 +239,7 @@ modules run enum_resources --iam --all-permissions --organizations
 modules run enum_all --iam --all-permissions
 ```
 
-> `--all-permissions` checks the **entire** ~12,000-permission catalog in batches of 100 (the `testIamPermissions` per-call cap), so a project-level run can take 20–30 minutes per project. Scoping to `--projects` keeps it from also walking the folder/org levels.
+> Scoping to `--projects` keeps the brute-force from also walking the folder/org levels (see the tip at the top of this section for why it is slow).
 
 3. Review newly confirmed permissions:
 
@@ -291,27 +270,13 @@ modules run enum_gcp_policy_bindings --ensure-tree
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-#### What's in the default graph (TLDR)
-
-By default a bare `process_og_gcpwn_data` builds a high-signal PRIVILEGE-ESCALATION graph:
-all `priv_escalation` rule edges (SA impersonation, IAM-modification on identity scopes, and the
-compute/serverless/ML code-execution-as-SA combos), the collapsed `ROLE_OWNER`/`ROLE_EDITOR` edges,
-plus the single data-read edge `CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges
-(bucket/compute/KMS/Cloud Run) and the owner/editor fan-out to non-identity resources are trimmed by
-default. Everything else is opt-in.
-
-| Flag | What it adds / changes vs the default graph |
-|---|---|
-| *(no flag)* | priv_escalation edges + `ROLE_OWNER`/`ROLE_EDITOR` (fanning out only to service accounts + org/folder/project scopes) + `CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges hidden. |
-| `--edge-categories priv_escalation,sensitive_resource_access` | Adds the other data-read edges: KMS decrypt/sign, BigQuery export + Storage-Read-API exfil, Cloud SQL connect + SSL cert, API-key strings, Workstation tokens, DeveloperConnect git tokens. |
-| `--edge-categories all` | Everything above PLUS `storage_read_access` (`CAN_READ_STORAGE_OBJECT` — high edge volume). |
-| `--include-resource-iam` | Reveals the hidden resource-only setIamPolicy edges (`CAN_MODIFY_BUCKET_IAM`, `_COMPUTE_INSTANCE_`, `_KMS_CRYPTOKEY_`, `_CLOUD_RUN_SERVICE/_JOB/_FUNCTION_IAM`) and the ROLE_OWNER/EDITOR fan-out to VMs/buckets/KMS/etc. |
-| `--include-all` | Keeps generic (non-escalation) IAM binding edges and the `include_all_only` rules (currently just CAN_CREATE_SA_OIDC_TOKEN). Does NOT by itself reveal resource-only setIamPolicy edges. |
-| `--expand-inherited` | Fans org/folder bindings DOWN to every descendant folder/project. |
-| `--cond-eval` | Narrows conditioned grants using recognised resource.name/resource.type CEL predicates (conservative; never drops a half-understood condition). |
-| `--deny-policies` | Applies IAM v2 Deny Policies as allow-minus-deny (needs deny policies collected by enum_gcp_policy_bindings). |
-| `--low-memory` | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output. |
-| `--exclude-service-agents` | Drops Google-managed service-agent nodes + their edges. |
+By default a bare `process_og_gcpwn_data` builds a high-signal PRIVILEGE-ESCALATION graph
+(SA-impersonation / IAM-modification / code-execution-as-SA edges, collapsed
+`ROLE_OWNER`/`ROLE_EDITOR`, plus `CAN_READ_SECRET_DATA`); everything else is opt-in via knobs
+like `--edge-categories`, `--include-resource-iam`, and `--include-all`. For the full flag
+table and what each knob adds/changes, see
+[OpenGraph Overview → TLDR: What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip)
+and [OpenGraph Default Priv-Escalation Mode → Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
 
 Optional (first-time BloodHound node styling): push custom node attributes to your BloodHound instance. You can get the BLOODHOUND_BEARER_TOKEN by grabbing a bearer token from a logged in BloodHound session (can be found in browser network tab in any HTTP request within Bloodhound in Authorization Bearer header)
 
@@ -334,29 +299,22 @@ https://bloodhound.specterops.io/get-started/quickstart/community-edition-quicks
 ### Text attack paths without BloodHound
 
 On graphs too large for the BloodHound CE UI, `process_og_attack_paths` does PMapper-style text
-pathfinding directly over the exported OpenGraph JSON. `--graph-json` accepts a single JSON file OR a
-split-JSON directory.
+pathfinding directly over the exported OpenGraph JSON (`--graph-json` accepts a single JSON file OR a
+split-JSON directory; read-only, no credentials needed).
 
 ```bash
-# Every way any principal can reach roles/owner ON THE ORG ITSELF (not owner inherited into child projects):
+# Who can reach roles/owner ON THE ORG ITSELF (not owner inherited into child projects):
 modules run process_og_attack_paths --graph-json <graph.json | split_json_dir/> \
   --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --all-paths
-
-# Owner on a specific project AND everything under it (inherited targets included; drop --exact-scope):
-modules run process_og_attack_paths --graph-json <graph.json> --to-role roles/owner --at-scope projects/PROJECT_ID
 
 # Who can reach a specific service account (exclude Google service agents as noisy sources):
 modules run process_og_attack_paths --graph-json <graph.json> \
   --to-sa CRED_NAME@PROJECT_ID.iam.gserviceaccount.com --exclude-service-agents --all-paths
-
-# Confirm what a selector matched before searching, and inspect the graph:
-modules run process_og_attack_paths --graph-json <graph.json> --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --list-targets
-modules run process_og_attack_paths --graph-json <graph.json> --stats
 ```
 
-On large graphs this prints stderr progress (`[*] Loading graph...`, `[*] Enumerating all paths...`,
-`    searching: N/BUDGET expansions`) so a long run is visibly working, not stuck. `--json` keeps stdout
-a single parseable document (progress stays on stderr).
+For scoped queries (`--at-scope`, `--list-targets`, `--stats`), combo paths, progress output, and
+sample results, see [OpenGraph Overview → Text-Based Path Analysis](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui)
+and the full flag set in the [Process Module Reference](Process-Module-Reference#user-content-process_og_attack_paths).
 
 ## Use Case 5: OpenGraph from a Cloud Asset Inventory Export File
 
