@@ -154,18 +154,13 @@ creds update --delegates INTERMEDIATE_SA_EMAIL
 
 Google Workspace is a distinct target from GCP — different APIs, different credential model, tenant-scoped (not per-project). **GCP IAM does not grant Workspace access.**
 
-Quick start:
+Quick start (run all eight Workspace enumerators at once):
 
 ```bash
-# Run all eight Workspace enumerators at once
 modules run enum_google_workspace --customer-id C0xxxxxxx --impersonate admin@your-domain.com
 ```
 
-Two credential paths work: a **Workspace admin user credential** (works directly), or a **service account with domain-wide delegation** (`--impersonate <admin@domain>` tells gcpwn which admin to impersonate). Set the admin subject persistently with `configs set workspace_admin_subject admin@your-domain.com`.
-
-`enum_all` runs the GCP services and then a once-only Workspace phase at the end; `enum_gcp` skips Workspace; `enum_google_workspace` runs only the Workspace enumerators.
-
-For full setup, credential paths, per-module flags, Drive enumeration, and the OpenGraph DWD attack path, see [Google Workspace Enumeration](Google-Workspace-Enumeration).
+For the credential paths (admin user vs service-account domain-wide delegation), setup, per-module flags, Drive enumeration, and the OpenGraph DWD attack path, see [Google Workspace Enumeration](Google-Workspace-Enumeration) — the canonical home for all of it.
 
 ## Module Save and Cache Behavior
 

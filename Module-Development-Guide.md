@@ -299,11 +299,4 @@ Relevant areas:
 
 ## OpenGraph-Specific Development
 
-If adding new dangerous-path logic:
-
-1. Update rule definitions (`og_defined_edges.json`)
-2. Update permission map coverage (`og_permission_to_roles_map.json`)
-3. Add/adjust OpenGraph unit tests:
-   - rule variants
-   - combo path emission
-   - coverage warnings and skip logic
+Adding a new attack-path edge is its own workflow — edit the rule definitions (`og_defined_edges.json`) and permission map (`og_permission_to_roles_map.json`), then add OpenGraph unit tests. Full recipe and field reference: [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content) and [OpenGraph - Developer Reference](OpenGraph-Developer-Reference).

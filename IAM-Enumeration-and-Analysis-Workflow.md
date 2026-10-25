@@ -100,61 +100,20 @@ creds info --csv
 modules run process_og_gcpwn_data --expand-inherited --reset --out ./bh_out
 ```
 
-`--out`/`-o` is an output **directory**; files are written as `opengraph_<folder>.json`.
-
-Key behaviors:
-
-- By default a bare `process_og_gcpwn_data` builds a high-signal PRIVILEGE-ESCALATION
-  graph: all `priv_escalation` rule edges (SA impersonation, IAM-modification on identity
-  scopes, and the compute/serverless/ML code-execution-as-SA combos), the collapsed
-  `ROLE_OWNER`/`ROLE_EDITOR` edges, plus the single data-read edge `CAN_READ_SECRET_DATA`.
-  Other sensitive reads (KMS decrypt/sign, BigQuery/Storage-Read-API exfil, Cloud SQL,
-  API-key strings, Workstation/DeveloperConnect tokens) are opt-in via
-  `--edge-categories priv_escalation,sensitive_resource_access` (or `--edge-categories all`
-  to also add high-volume `CAN_READ_STORAGE_OBJECT`). Resource-only setIamPolicy edges
-  (bucket/compute/KMS/Cloud Run) and the owner/editor fan-out to non-identity resources are
-  trimmed by default — add `--include-resource-iam` to reveal them.
-- `--expand-inherited` fans ancestor (org/folder) bindings **down** to every descendant
-  scope. Each descendant binding node gets a `@<scope>#src:<source>` provenance suffix and
-  its own dangerous edges. Without it, an ancestor binding stays attached to the ancestor
-  only and descendants are not materialized.
-- Conditioned bindings always carry a `#cond:<hash>` suffix (see the conditionals FAQ in
-  [Troubleshooting](Troubleshooting-and-FAQ)). Inherited + conditioned bindings carry both:
-  `...#src:<source>#cond:<hash>`.
-- Default mode collapses dangerous `CAN_*` edges into `ROLE_OWNER`/`ROLE_EDITOR`. Add
-  `--include-all` to keep the generic binding edges as well.
-
-You can also build the graph directly from a Cloud Asset Inventory export file with
-`--cai-file <export>` (no prior enumeration / no SQLite); that output is exported but not
-persisted to the workspace.
+`--out`/`-o` is an output **directory**; files are written as `opengraph_<folder>.json`. By default this is a high-signal privilege-escalation graph (plus `CAN_READ_SECRET_DATA`); `--expand-inherited` fans ancestor bindings down to descendants. Full default-set and flag reference: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior), [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories), and the [per-flag table](Process-Module-Reference#user-content-process_og_gcpwn_data). You can also build straight from a Cloud Asset Inventory export with `--cai-file` (no enumeration/SQLite) — see [Use Case 5](Common-Use-Cases#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file).
 
 Then import the JSON into BloodHound CE — see [OpenGraph Overview and Usage](OpenGraph-Overview-and-Usage) for the output location and the import procedure.
 
 ## Step 5: Analyze attack paths offline
 
 BloodHound CE's UI struggles with very large graphs. `process_og_attack_paths` does
-PMapper-style pathfinding directly over the exported OpenGraph JSON — point `--graph-json`
-at either a single JSON file **or** a split-JSON directory.
+PMapper-style pathfinding directly over the exported OpenGraph JSON (point `--graph-json`
+at a single JSON file **or** a split-JSON directory). For example, who can reach owner on the org itself:
 
 ```bash
-# Every way any principal can reach roles/owner ON THE ORG ITSELF (not owner inherited into child projects):
-modules run process_og_attack_paths --graph-json <graph.json | split_json_dir/> \
-  --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --all-paths
-
-# Owner on a specific project AND everything under it (inherited targets included; drop --exact-scope):
-modules run process_og_attack_paths --graph-json <graph.json> --to-role roles/owner --at-scope projects/PROJECT_ID
-
-# Who can reach a specific service account (exclude Google service agents as noisy sources):
 modules run process_og_attack_paths --graph-json <graph.json> \
-  --to-sa CRED_NAME@PROJECT_ID.iam.gserviceaccount.com --exclude-service-agents --all-paths
-
-# Confirm what a selector matched before searching, and inspect the graph:
-modules run process_og_attack_paths --graph-json <graph.json> --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --list-targets
-modules run process_og_attack_paths --graph-json <graph.json> --stats
+  --to-role roles/owner --at-scope organizations/ORG_NUMBER --exact-scope --all-paths
 ```
 
-On large graphs this prints stderr progress (`[*] Loading graph...`,
-`[*] Enumerating all paths...`, `    searching: N/BUDGET expansions`) so a long run is
-visibly working, not stuck. `--json` keeps stdout a single parseable document (progress
-stays on stderr).
+For the full flag list and more query recipes (`--to-sa`, `--exclude-node`, `--summary`, `--json`, sample output), see [Text-Based Path Analysis](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui) and the [`process_og_attack_paths` reference](Process-Module-Reference#user-content-process_og_attack_paths).
 

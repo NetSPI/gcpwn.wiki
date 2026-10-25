@@ -149,9 +149,9 @@ OAuth credential you read that user's own Drive. Needs the `drive.readonly` scop
 (above) and the **Drive API** enabled. `enum_drive` is deliberately **not** part of
 `enum_google_workspace` (it's per‑user and can be large) — run it explicitly.
 
-**1) Enumerate files + sharing (`enum_drive`)** — records file metadata and an
-exposure label (`public` / `anyone_with_link` / `external` / `domain` / `private`)
-to `workspace_drive_files`, and every ACL entry to `workspace_drive_permissions`:
+### Enumerate exposure
+
+`enum_drive` records file metadata and an exposure label (`public` / `anyone_with_link` / `external` / `domain` / `private`) to `workspace_drive_files`, and every ACL entry to `workspace_drive_permissions`:
 
 ```
 modules run enum_drive --caller-email user@DOMAIN            # one user's Drive
@@ -159,9 +159,9 @@ modules run enum_drive --all-users                           # every cached work
 modules run enum_drive --caller-email user@DOMAIN --query "mimeType!='application/vnd.google-apps.folder'" --max-files 500
 ```
 
-**2) Download content (`enum_drive --download`)** — a modern, **logged** take on
-GD‑Thief, folded into `enum_drive`. The same run lists the target Drive(s) and then
-downloads from what it cached, so you target by exposure. Two switches:
+### Download content
+
+`enum_drive --download` is a modern, **logged** take on GD‑Thief, folded into `enum_drive`. The same run lists the target Drive(s) and then downloads from what it cached, so you target by exposure. Two switches:
 
 - `--download-public` — download **only** public / anyone‑with‑link files (readable by
   any identity, so they pull without special access).

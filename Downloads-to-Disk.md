@@ -2,6 +2,8 @@
 
 `--download` enables artifact/content collection for modules that support it.
 
+**On this page:** [Common workflow](#user-content-common-download-workflow) · [Cloud Logging](#user-content-cloud-logging-downloads-capped-per-log) · [token scoping](#user-content-enum_all-download-token-scoping) · [`--download-timeout`](#user-content-capping-download-time---download-timeout) · [Google Drive](#user-content-google-drive-content---download-google-drive) · [token categories](#user-content-download-token-categories) · [output location](#user-content-output-location) · [folder layout](#user-content-folder-layout-what-you-will-see) · [paths by token](#user-content-common-download-paths-by-token)
+
 ## Common Download Workflow
 
 ```bash
@@ -178,12 +180,4 @@ gcpwn_output/
 
 ## Useful Companion Exports
 
-After downloads:
-
-```bash
-data export csv
-data export json
-data export excel
-```
-
-This gives table data plus downloaded artifacts for reporting.
+After downloads, export the collected table data alongside the artifacts with `data export csv|json|excel` — see [Data View/Export](Data-View-Export#user-content-export-data) for the full export reference.

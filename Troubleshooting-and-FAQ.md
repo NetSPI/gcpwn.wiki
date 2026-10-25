@@ -1,5 +1,9 @@
 # Troubleshooting and FAQ
 
+**Setup & output:** [command not found](#user-content-gcpwn-command-not-found) · [table output](#user-content-table-output-not-working) · [Excel export](#user-content-excel-export-fails) · [credential errors](#user-content-could-not-load-credential-) · [common error messages](#user-content-common-error-messages--what-they-mean)
+**Enumeration:** [CAI in enum_all](#user-content-why-doesnt-enum_all-run-cloud-asset-inventory) · [no Workspace results](#user-content-workspace-enumeration-returns-no-groupsusersdevices)
+**OpenGraph:** [build from CAI export](#user-content-build-the-opengraph-from-a-cai-export-file-no-enumeration--no-sqlite) · [IAM policy missing](#user-content-process_og_gcpwn_data-says-iam-policy-data-is-missing) · [rules skipped](#user-content-opengraph-warns-that-rules-are-skipped) · [conditionals](#user-content-why-are-my-conditional-iam-expressions-not-strictly-evaluated) · [missing KMS/BQ/resource-IAM edges](#user-content-why-are-there-no-kmsbigquerystorageresource-iam-edges-in-my-graph) · [analyze findings](#user-content-how-do-i-analyze-findings)
+
 ## `gcpwn` command not found
 
 Run with module entrypoint:
@@ -89,41 +93,11 @@ See [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).
 
 ## Why are my conditional IAM expressions not strictly evaluated?
 
-Condition metadata is always preserved and propagated. A conditioned binding gets a
-deterministic node-id suffix `#cond:<10-hex-hash>` plus `conditional=true`,
-`condition_expr_raw`, and `condition_hash` properties. The same expression always hashes to
-the same node (dedup); distinct expressions become distinct nodes.
-
-- **By default** a conditioned grant is treated as **unconditional** — the edge is emitted as
-  though the condition always holds. This is a deliberate over-grant: it never hides a path
-  that could be reachable, at the cost of possibly over-reporting one.
-- `--cond-eval` **does narrow** conditioned grants using the recognised CEL predicates it can
-  parse (chiefly `resource.name` / `resource.type` comparisons). It is conservative: a
-  condition it can't fully parse is left **un-narrowed** (treated as unconditional), never
-  dropped — so `--cond-eval` only ever removes edges it can prove don't apply.
-
-Use condition fields as context; enable `--cond-eval` to prune grants whose
-`resource.name`/`resource.type` predicates are understood.
+By default a conditioned grant is treated as **unconditional** — a deliberate over-grant that never hides a reachable path (at the cost of possibly over-reporting one). Add `--cond-eval` to narrow grants whose `resource.name`/`resource.type` predicates GCPwn can parse; a condition it can't fully parse is left un-narrowed, never dropped. Full mechanics (the `#cond:<hash>` node suffix + condition properties): see [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).
 
 ## Why are there no KMS/BigQuery/Storage/resource-IAM edges in my graph?
 
-Because they are opt-in. By default a bare `process_og_gcpwn_data` builds a high-signal
-PRIVILEGE-ESCALATION graph: all `priv_escalation` rule edges (SA impersonation,
-IAM-modification on identity scopes, and the compute/serverless/ML code-execution-as-SA
-combos), the collapsed `ROLE_OWNER`/`ROLE_EDITOR` edges, plus the single data-read edge
-`CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges (bucket/compute/KMS/Cloud Run) and
-the owner/editor fan-out to non-identity resources are trimmed by default. Everything else is
-opt-in — turn it on with:
-
-- `--edge-categories priv_escalation,sensitive_resource_access` — adds the other data-read
-  edges: KMS decrypt/sign, BigQuery export + Storage-Read-API exfil, Cloud SQL connect + SSL
-  cert, API-key strings, Workstation tokens, DeveloperConnect git tokens.
-- `--edge-categories all` — everything above PLUS `storage_read_access`
-  (`CAN_READ_STORAGE_OBJECT` — high edge volume).
-- `--include-resource-iam` — reveals the hidden resource-only setIamPolicy edges
-  (`CAN_MODIFY_BUCKET_IAM`, `_COMPUTE_INSTANCE_`, `_KMS_CRYPTOKEY_`,
-  `_CLOUD_RUN_SERVICE/_JOB/_FUNCTION_IAM`) and the ROLE_OWNER/EDITOR fan-out to
-  VMs/buckets/KMS/etc.
+They're opt-in. By default `process_og_gcpwn_data` builds a high-signal privilege-escalation graph (plus the single data-read edge `CAN_READ_SECRET_DATA`); data-read and resource-only setIamPolicy edges are trimmed. Turn them on with `--edge-categories priv_escalation,sensitive_resource_access` (or `all`) and `--include-resource-iam`. Full breakdown: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior) and [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories).
 
 ## How do I analyze findings?
 
