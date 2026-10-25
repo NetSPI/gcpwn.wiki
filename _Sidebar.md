@@ -24,6 +24,7 @@
 
 - [IAM Enumeration and Analysis Workflow](IAM-Enumeration-and-Analysis-Workflow)
 - [OpenGraph Overview and Usage](OpenGraph-Overview-and-Usage)
+  - [↳ Text-Based Attack Paths (no BloodHound)](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui)
 - [OpenGraph - Node/Edge Tables](OpenGraph-Node-Edge-Tables)
 - [OpenGraph - Default Priv Escalation Mode](OpenGraph-Default-Priv-Escalation-Mode)
 - [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)

@@ -311,6 +311,15 @@ else is opt-in.
 `opengraph_<folder_name>.json`. Import that JSON into BloodHound CE to review
 privilege-escalation paths.
 
+7. (Optional) Analyze the attack paths as **text**, without the BloodHound UI — handy when BloodHound isn't set up or the graph is too large for it to load:
+
+```bash
+# Who can reach roles/owner or roles/editor (shortest path per principal; the default)
+modules run process_og_attack_paths --graph-json ./Bloodhound_Output/opengraph_Bloodhound_Output.json --to-role roles/owner
+```
+
+`process_og_attack_paths` reads the exported JSON directly (read-only, no credentials needed). See [OpenGraph Overview — Text-Based Path Analysis](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui) for scoped queries, combo paths, and sample output.
+
 Alternatively, build the graph directly from a Cloud Asset Inventory export file with no prior enumeration or SQLite needed:
 
 ```bash

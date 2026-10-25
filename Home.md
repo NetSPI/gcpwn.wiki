@@ -92,6 +92,12 @@ modules run process_gcp_iam_bindings
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
+Import the resulting `Bloodhound_Output/opengraph_Bloodhound_Output.json` into BloodHound CE — or analyze the attack paths as **text** without the UI:
+
+```bash
+modules run process_og_attack_paths --graph-json ./Bloodhound_Output/opengraph_Bloodhound_Output.json --to-role roles/owner
+```
+
 Export collected data:
 
 ```bash
