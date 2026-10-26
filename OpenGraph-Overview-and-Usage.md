@@ -26,7 +26,7 @@ TLDR module split:
 
 ## TLDR: What's in the Graph (and Which Knob to Flip)
 
-By default a bare `process_og_gcpwn_data` builds a high-signal **privilege-escalation graph**: `priv_escalation` rule edges + the collapsed `ROLE_OWNER`/`ROLE_EDITOR` edges + the single data-read edge `CAN_READ_SECRET_DATA`, with resource-only setIamPolicy edges and the owner/editor fan-out to non-identity resources trimmed so the graph stays about *who can become whom*. For the full derivation of exactly what is trimmed and why, see [OpenGraph - Default Priv Escalation Mode -> Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior). Everything else is opt-in via the knobs below.
+By default, a bare `process_og_gcpwn_data` builds a high-signal **privilege-escalation graph**. You get the `priv_escalation` rule edges, the collapsed `ROLE_OWNER` / `ROLE_EDITOR` edges, and the one data-read edge `CAN_READ_SECRET_DATA`. Resource-only setIamPolicy edges and the owner/editor fan-out to non-identity resources are trimmed, so the graph stays about *who can become whom*. For exactly what is trimmed and why, see [OpenGraph - Default Priv Escalation Mode -> Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior). Everything else is opt-in, via the knobs below.
 
 | Knob | What it adds / changes vs the default graph |
 | --- | --- |
@@ -41,7 +41,7 @@ By default a bare `process_og_gcpwn_data` builds a high-signal **privilege-escal
 | `--low-memory` | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output (the single-permission pass is not streamed). |
 | `--exclude-service-agents` | Drops Google-managed service-agent nodes + their edges. |
 
-> **"Rules evaluated" is not "edges graphed."** Startup prints e.g. `32 single-permission rules` / `52 combo rules` — the count of rules the matcher *ran*, not edges drawn. Six single-perm rules are resource-only setIamPolicy edges matched then trimmed unless `--include-resource-iam`. Full trimming logic: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
+> **"Rules evaluated" is not "edges graphed."** Startup prints e.g. `32 single-permission rules` / `52 combo rules` — the count of rules the matcher *ran*, not edges drawn. Six single-perm rules are resource-only setIamPolicy edges matched then trimmed unless `--include-resource-iam`. The full trimming logic is on the [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior) page.
 
 ## Graphing Strategy
 
@@ -67,11 +67,7 @@ User B --> storage_admin@project:A --> Storage Resources in Project A
 
 ### Identity, principal-set, and WIF expansion
 
-Beyond the role@location model, the stage seeds extra identity and topology structure when the data is present. The full node/edge definitions and raw `principalSet://` URI shapes live on the Node/Edge Tables page; summarised here:
-
-- **Workspace principals & super-admin edges.** If Workspace data is enumerated, `workspace_users` / `workspace_groups` / `group_memberships` seed `GoogleUser` / `GoogleGroup` / `MemberOf` nodes *first*, so IAM-derived principals merge into these richer nodes instead of staying generic `GCPPrincipal`. Each enumerated super-admin then emits add-only `CanImpersonate` + `CanResetPassword` edges to every other Workspace user (a no-op until admin-role data exists, so older graphs are byte-for-byte unchanged) — an attack path because `super-admin -> user -> GCP resource`. Definitions: [Node/Edge Tables -> Identity / Membership Edges](OpenGraph-Node-Edge-Tables#user-content-identity--membership-edges).
-- **Service-account principal sets.** In resource-expansion mode each SA is linked via `MemberOfPrincipalSet` to its project/folder/organization `.../type/ServiceAccount` principal set. This is a current-membership snapshot — it changes on the next rebuild if projects move between folders/orgs. Details: [Node/Edge Tables -> Cloud Resource Manager ServiceAccount Principal Sets](OpenGraph-Node-Edge-Tables#user-content-cloud-resource-manager-serviceaccount-principal-sets).
-- **Workload Identity pools/providers.** Pools, providers, and their `ExistsInProject` / `IdentityProviderInPool` / `FederatedPrincipalInPool` / `CanFederateWith` edges are built here, including no-condition broad-trust source nodes (`GitHubNoCondition`, `GitLabNoCondition`, ...), the recognized provider kinds, and selector-vs-provider mapping checks. Full shapes, selector URIs, provider-kind list, and the exposure badge: [Node/Edge Tables -> Workload Identity Pools and Providers](OpenGraph-Node-Edge-Tables#user-content-workload-identity-pools-and-providers).
+Beyond the role@location model, the graph seeds a few richer structures when the data is present. If you enumerated Workspace, it builds the user, group, and membership nodes first, so IAM-derived principals merge into those richer identity nodes instead of staying generic — and each super-admin gains take-over edges to every other Workspace user, a real attack path since `super-admin -> user -> GCP resource`. In resource-expansion mode each service account is linked to its project, folder, and organization principal set; that link is a point-in-time snapshot, so it can change on the next rebuild if a project moves between folders or orgs. And Workload Identity federation is modeled in full — the pools, the providers, and the external identity sources like GitHub or GitLab that can impersonate a service account, with broad no-condition sources flagged as such. Each of these is defined in full, with the exact node and edge shapes and the raw `principalSet://` URIs, on the [Node/Edge Tables](OpenGraph-Node-Edge-Tables) page.
 
 Basic-role example:
 
@@ -79,7 +75,7 @@ Basic-role example:
 Alice --> roles/owner@project:A --> ROLE_OWNER --> Target Resources
 ```
 
-Rather than emitting a long list of separate `CAN_*` edges for that same owner binding, default mode collapses those into `ROLE_OWNER` and preserves matched edge detail in edge properties. Collapse mechanics and the role->edge-type mapping: [Node/Edge Tables -> Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges).
+Rather than emitting a long list of separate `CAN_*` edges for that same owner binding, default mode collapses them into `ROLE_OWNER` and keeps the matched edge detail in the edge's properties. The collapse mechanics and the role-to-edge-type mapping are on the [Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges) section of the Node/Edge Tables page.
 
 ## Importing Data (Data Sources)
 
@@ -189,7 +185,7 @@ Interactive walkthrough:
 
 ## Core Flags
 
-The [TLDR knob table](#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip) above covers the behaviour-shaping flags (`--include-all`, `--include-resource-iam`, `--expand-inherited`, `--cond-eval`, `--deny-policies`, `--low-memory`, `--exclude-service-agents`). Output/rebuild control adds `-o`/`--out <dir>` (output directory), `--reset` (clear existing OpenGraph rows first), and `--use-existing-opengraph-db` (skip the rebuild and re-export persisted rows). The cross-project SA flag is covered in [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage); edge selection in [Edge Categories](#user-content-edge-categories).
+The [TLDR knob table](#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip) above covers the behaviour-shaping flags. Output and rebuild control adds three more: `-o`/`--out <dir>` sets the output directory, `--reset` clears existing OpenGraph rows first, and `--use-existing-opengraph-db` skips the rebuild and re-exports the persisted rows. Edge selection has its own [Edge Categories](#user-content-edge-categories) section, and the cross-project SA flag is covered under [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage).
 
 The **authoritative per-flag reference** — every flag with its full description — lives in [Process Module Reference -> process_og_gcpwn_data](Process-Module-Reference#user-content-process_og_gcpwn_data).
 

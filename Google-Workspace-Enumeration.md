@@ -1,6 +1,6 @@
 # Google Workspace Enumeration
 
-Enumerate a **Google Workspace / Cloud Identity tenant** (groups, users, admin roles, org units, domains, mobile devices, 3rd‑party OAuth grants) from GCPwn, and surface the **GCP → Workspace takeover path** (service‑account domain‑wide delegation) in OpenGraph.
+Enumerate a **Google Workspace / Cloud Identity tenant** from GCPwn — its groups, users, admin roles, org units, domains, mobile devices, and 3rd‑party OAuth grants. The same run also surfaces the **GCP → Workspace takeover path** (service‑account domain‑wide delegation) as a path in OpenGraph.
 
 > **Naming note:** GCPwn's own *workspace* is your local session/credential container (see [Workspace Instructions](Workspace-Instructions)). This page is about **Google Workspace**, the SaaS tenant — a different thing that happens to share the word.
 
@@ -105,7 +105,7 @@ Run everything once:
 modules run enum_google_workspace
 ```
 
-`enum_google_workspace` prints an up‑front status line (`customer=..., impersonating=...`) and a **resume token** (interrupt-safe — resume with `--resume <token>`). If no tenant resolves, it prints one actionable pointer instead of a wall of 403s. Google Drive is **opt-in** and off by default (per-user, can be large); add `--download-google-drive` to run `enum_drive --all-users --download` as an extra phase after the 8 Workspace enumerators:
+`enum_google_workspace` prints an up‑front status line (`customer=..., impersonating=...`) and a **resume token** (interrupt-safe — resume with `--resume <token>`). If no tenant resolves, it prints one actionable pointer instead of a wall of 403s. Google Drive is **opt-in** and off by default — it runs per-user and can be large. Add `--download-google-drive` to run `enum_drive --all-users --download` as an extra phase after the 8 Workspace enumerators:
 
 ```
 modules run enum_google_workspace --download-google-drive   # enum all 8 modules + Drive for every cached user
@@ -143,8 +143,8 @@ Results land in the workspace‑scoped tables (`workspace_groups`, `workspace_us
 ## Google Drive: enumerate exposure, then exfiltrate content
 
 Drive is a **per‑user data plane** — you read one user's Drive at a time. With a
-service account that means DWD impersonating the *target user directly*
-(`--caller-email` **is** the DWD subject, not an admin subject); with a user's own
+service account, that means DWD impersonates the *target user directly* —
+`--caller-email` **is** the DWD subject, not an admin subject. With a user's own
 OAuth credential you read that user's own Drive. Needs the `drive.readonly` scope
 (above) and the **Drive API** enabled. `enum_drive` is deliberately **not** part of
 `enum_google_workspace` (it's per‑user and can be large) — run it explicitly.
@@ -209,20 +209,16 @@ output directory. Use this in a lab to generate and study those detections.
 
 ## OpenGraph: the DWD attack path
 
-When a **service account successfully impersonates an admin**, GCPwn records that it holds domain‑wide delegation to the tenant (the `workspace_delegations` table). OpenGraph then emits:
+This is where the Workspace data pays off: the takeover path stops being a hunch and becomes a drawable edge in the graph.
 
-- a **`GoogleWorkspaceTenant`** node (`workspace_tenant:C0xxxxxxx`),
-- **`DomainWideDelegateTo`** edges from the service‑account node to **every user** it can impersonate,
-- **`DelegatesInto`** (SA → tenant) and **`WorkspaceMember`** (user → tenant) edges,
-
-on top of the existing workspace principal edges (`MemberOf`, and `CanImpersonate`/`CanResetPassword` from super‑admin role assignments). Build it with `modules run process_og_gcpwn_data` after enumerating.
+When a **service account successfully impersonates an admin**, GCPwn records that it holds domain‑wide delegation to the tenant (the `workspace_delegations` table). Build the graph with `modules run process_og_gcpwn_data` after enumerating, and OpenGraph seeds a tenant hub node plus the delegation edges that link the service account to every user it can impersonate. These sit on top of the ordinary workspace principal edges — group membership, and the super‑admin's power to impersonate or reset the password of any user. Each node and edge is defined in full, with its exact shape, on the [Node/Edge Tables](OpenGraph-Node-Edge-Tables) page.
 
 Two more Workspace exposure paths land in the same graph:
 
-- **Self‑join‑open groups** (`enum_group_settings`) → a **`CanJoin`** edge into each open group from `GCPAllUsers` (anyone‑can‑join) or a per‑tenant **`PrincipalsInOrg`** node (all‑in‑domain‑can‑join) — a principal who can self‑join inherits everything the group holds.
-- **Public / anyone‑with‑link Drive files** (`enum_drive`) → a **`GoogleDriveFile`** node with a **`CanRead`** edge from `GCPAllUsers` (anonymous), tying Drive data exposure into the same graph as public buckets.
+- **Self‑join‑open groups** (`enum_group_settings`) get a join edge from the broadest principal allowed to join them — anyone, or everyone in the domain. A principal who can self‑join inherits everything the group holds.
+- **Public / anyone‑with‑link Drive files** (`enum_drive`) each become a node any identity can read, tying Drive data exposure into the same graph as public buckets.
 
-This makes the takeover chain a first‑class path in BloodHound: **service account (maybe only a GCP viewer) → `DomainWideDelegateTo` → super‑admin user → GCP resources** — a pivot that never appears in GCP IAM alone. These additions are purely additive and only appear once a delegation is proven (graphs without Workspace data are unchanged).
+This makes the takeover chain a first‑class path in BloodHound: **service account (maybe only a GCP viewer) → `DomainWideDelegateTo` → super‑admin user → GCP resources** — a pivot that never appears in GCP IAM alone. These additions are purely additive and only appear once a delegation is proven, so graphs without Workspace data are unchanged.
 
 ---
 

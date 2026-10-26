@@ -2,6 +2,8 @@
 
 ## Overview
 
+This page explains how gcpwn handles conditioned IAM bindings in the graph, and what the `--cond-eval` flag changes.
+
 A conditioned IAM binding grants a role only when an [IAM Condition](https://cloud.google.com/iam/docs/conditions-overview) (a CEL expression) is true. By default gcpwn **records** the condition on the binding node but does **not** narrow edges with it — a conditioned grant is graphed as if unconditional (a deliberate over-approximation, so you never miss a path).
 
 The `--cond-eval` flag turns on a **conservative CEL-subset engine** that applies the resource-scoping part of a condition to narrow which resources/edges are emitted.
@@ -30,7 +32,7 @@ Without `--cond-eval`, none of the above narrowing happens — conditioned grant
 
 ## How Conditioned Bindings Appear
 
-Whether or not `--cond-eval` is set, a binding carrying a non-empty condition `expression` is kept distinct (it never collapses into the unconditioned binding at the same role/scope) and tagged with provenance:
+Conditioned bindings always stay visible as their own nodes — this happens whether or not `--cond-eval` is set. A binding that carries a non-empty condition `expression` never collapses into the unconditioned binding at the same role/scope, and it is tagged with provenance:
 
 - The binding node id gets a deterministic suffix `#cond:<hash>`, where `<hash>` is a 10-character hex SHA1 of the trimmed condition expression.
 - The node carries properties:

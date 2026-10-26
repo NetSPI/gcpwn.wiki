@@ -79,13 +79,16 @@ modules run enum_gcp --iam --dont-modules storage,gke
 modules run enum_gcp --iam --download
 ```
 
-`--download` takes an optional token (`metadata`, `buckets`, `cloudrun_revision_env`, …);
-`--dont-download <tokens>` skips types and `--download-timeout <sec>` caps time per unit. See
-[Downloads to Disk → Download Token Categories](Downloads-to-Disk#user-content-download-token-categories)
-for the full token matrix, and [Getting Started](Getting-Started#user-content-first-interactive-session)
-for the equivalent `enum_all` download permutations. Google Drive content is a separate opt-in:
-`--download-google-drive` runs `enum_drive --all-users --download` in the Workspace phase (requires
-`enum_all` plus Workspace admin creds or domain-wide delegation).
+You can control what `--download` collects. On its own it takes an optional token such as
+`metadata`, `buckets`, or `cloudrun_revision_env`. `--dont-download <tokens>` skips the types you
+don't want, and `--download-timeout <sec>` caps the time spent per unit. The
+[Downloads to Disk](Downloads-to-Disk#user-content-download-token-categories) page has the full token
+matrix, and [Getting Started](Getting-Started#user-content-first-interactive-session) shows the
+equivalent download permutations for `enum_all`.
+
+Google Drive content is a separate opt-in. `--download-google-drive` runs
+`enum_drive --all-users --download` in the Workspace phase, which needs `enum_all` plus Workspace
+admin creds or domain-wide delegation.
 
 4. Review what was collected:
 
@@ -219,7 +222,7 @@ Use this when module-level checks are not enough and you want to test a much lar
 modules run enum_gcp --iam
 ```
 
-2. Run deep Resource Manager permission checks (~12000 permissions). Depending on number of projects it has to cycle through each project could take 20-30 minutes:
+2. Run deep Resource Manager permission checks (~12000 permissions). Depending on how many projects it has to cycle through, each project can take 20-30 minutes:
 
 ```bash
 modules run enum_resources --iam --all-permissions
@@ -270,15 +273,18 @@ modules run enum_gcp_policy_bindings --ensure-tree
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-By default a bare `process_og_gcpwn_data` builds a high-signal PRIVILEGE-ESCALATION graph
-(SA-impersonation / IAM-modification / code-execution-as-SA edges, collapsed
-`ROLE_OWNER`/`ROLE_EDITOR`, plus `CAN_READ_SECRET_DATA`); everything else is opt-in via knobs
-like `--edge-categories`, `--include-resource-iam`, and `--include-all`. For the full flag
-table and what each knob adds/changes, see
-[OpenGraph Overview → TLDR: What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip)
-and [OpenGraph Default Priv-Escalation Mode → Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
+By default, a bare `process_og_gcpwn_data` builds a high-signal privilege-escalation graph. It keeps
+the escalation-relevant edges — service-account impersonation, IAM modification, and
+code-execution-as-SA — collapses the broad `ROLE_OWNER`/`ROLE_EDITOR` grants, and adds
+`CAN_READ_SECRET_DATA`. Everything else is opt-in through knobs like `--edge-categories`,
+`--include-resource-iam`, and `--include-all`.
 
-Optional (first-time BloodHound node styling): push custom node attributes to your BloodHound instance. You can get the BLOODHOUND_BEARER_TOKEN by grabbing a bearer token from a logged in BloodHound session (can be found in browser network tab in any HTTP request within Bloodhound in Authorization Bearer header)
+For the full flag table and what each knob changes, see
+[OpenGraph Overview → TLDR: What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
+The [Default Priv-Escalation Mode page](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior)
+covers the default behavior in detail.
+
+Optional (first-time BloodHound node styling): push custom node attributes to your BloodHound instance. You can get the `BLOODHOUND_BEARER_TOKEN` from a logged-in BloodHound session — grab the bearer token from the `Authorization` header of any BloodHound HTTP request, visible in your browser's network tab.
 
 ```bash
 modules run process_og_node_color_images --push-custom-node-attributes-url http://127.0.0.1:8080/api/v2/custom-nodes --push-custom-node-attributes-token <BLOODHOUND_BEARER_TOKEN>
@@ -312,16 +318,16 @@ modules run process_og_attack_paths --graph-json <graph.json> \
   --to-sa CRED_NAME@PROJECT_ID.iam.gserviceaccount.com --exclude-service-agents --all-paths
 ```
 
-For scoped queries (`--at-scope`, `--list-targets`, `--stats`), combo paths, progress output, and
-sample results, see [OpenGraph Overview → Text-Based Path Analysis](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui)
-and the full flag set in the [Process Module Reference](Process-Module-Reference#user-content-process_og_attack_paths).
+For scoped queries, combo paths, progress output, and sample results, see
+[OpenGraph Overview → Text-Based Path Analysis](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui).
+The [Process Module Reference](Process-Module-Reference#user-content-process_og_attack_paths) has the full flag set.
 
 ## Use Case 5: OpenGraph from a Cloud Asset Inventory Export File
 
 Use this when you have (or can produce) a Cloud Asset Inventory export and want a
 BloodHound graph WITHOUT running GCPwn enumeration first. No prior enumeration
-and no SQLite data are needed — `process_og_gcpwn_data --cai-file` maps the CAI
-asset types onto the same tables the OpenGraph pipeline reads and runs the
+and no SQLite data are needed. `process_og_gcpwn_data --cai-file` maps the CAI
+asset types onto the same tables the OpenGraph pipeline reads, then runs the
 unchanged pipeline over them.
 
 1. Export assets with `gcloud` (RESOURCE for the resource tree, IAM_POLICY for

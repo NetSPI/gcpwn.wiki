@@ -160,7 +160,7 @@ Quick start (run all eight Workspace enumerators at once):
 modules run enum_google_workspace --customer-id C0xxxxxxx --impersonate admin@your-domain.com
 ```
 
-For the credential paths (admin user vs service-account domain-wide delegation), setup, per-module flags, Drive enumeration, and the OpenGraph DWD attack path, see [Google Workspace Enumeration](Google-Workspace-Enumeration) — the canonical home for all of it.
+The command above is the whole story for a one-shot run. Everything else lives on the dedicated [Google Workspace Enumeration](Google-Workspace-Enumeration) page: the two credential paths (admin user vs. service-account domain-wide delegation), setup, per-module flags, Drive enumeration, and the OpenGraph DWD attack path.
 
 ## Module Save and Cache Behavior
 

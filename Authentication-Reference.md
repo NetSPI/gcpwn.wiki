@@ -134,11 +134,11 @@ gcpwn --module enum_iam --workspace WORKSPACE_NAME --cred CRED_NAME --current-pr
 gcpwn --module enum_gcp --workspace WORKSPACE_NAME --cred CRED_NAME --all-projects
 ```
 
-`--workspace`/`--cred` select the stored credential; project scope flows through the normal selectors (`--project-id[s]` / `--project-id-file` / `--current-project` / `--all-projects`), defaulting to the credential's own project and never blocking on a prompt. For the full walkthrough — explicit error behavior, and why prompting `exploit_*` modules are auto-skipped rather than hung — see [Common Use Cases — Use Case 2](Common-Use-Cases#user-content-use-case-2-non-interactive-no-repl-run).
+`--workspace`/`--cred` select the stored credential. Project scope flows through the normal selectors (`--project-id[s]`, `--project-id-file`, `--current-project`, `--all-projects`); it defaults to the credential's own project and never blocks on a prompt. [Common Use Cases — Use Case 2](Common-Use-Cases#user-content-use-case-2-non-interactive-no-repl-run) has the full walkthrough, including the explicit error behavior and why prompting `exploit_*` modules are auto-skipped rather than left hanging.
 
 ### Resuming Long Runs
 
-`enum_all` / `enum_gcp` (with `--parallel-services N`), `enum_gcp_policy_bindings`, and `enum_google_workspace` print a **resume token** on the first line of output (e.g. `[resume token: abc123]`) and record each completed `(project, service)` work unit under it. This works in drive-through mode too.
+Long enumeration runs can be resumed if they get interrupted. The big enumerators — `enum_all`, `enum_gcp` (with `--parallel-services N`), `enum_gcp_policy_bindings`, and `enum_google_workspace` — print a **resume token** on the first line of output (e.g. `[resume token: abc123]`) and record each completed `(project, service)` work unit under it. This works in drive-through mode too.
 
 - A plain re-run **always starts fresh** — it does not auto-detect a prior interrupted run; you must pass `--resume <token>` explicitly.
 - Pass `--resume <token>` to continue an interrupted run (Ctrl+C or mid-run failure): completed `(project, service)` units are skipped and only the remaining work runs.
@@ -147,9 +147,9 @@ gcpwn --module enum_gcp --workspace WORKSPACE_NAME --cred CRED_NAME --all-projec
 
 ## Tokeninfo Quick Note
 
-BOTH user and service account access tokens can exist, but the token string by itself does not clearly identify the principal behind it (you can't base64 decode it like a JWT; it's opaque).  
+Use tokeninfo when you have a token but aren't sure whose it is. Both user and service-account access tokens exist, and the token string by itself does not clearly identify the principal behind it — it's opaque, so you can't base64-decode it like a JWT.
 
-The `--tokeninfo` flag and `creds tokeninfo` command call Google’s `/tokeninfo` endpoint to return token metadata (for example, email and scopes) given an access token. This helps enrich your session data, details who the token belongs to if you don't have that context, and maps the current credential to the correct IAM identity during enumeration.
+The `--tokeninfo` flag and the `creds tokeninfo` command both call Google’s `/tokeninfo` endpoint, which returns token metadata such as the email and scopes for a given access token. That enriches your session data, tells you who a token belongs to when you lack that context, and maps the current credential to the correct IAM identity during enumeration.
 
 
 **Tokeninfo Endpoint**
@@ -611,7 +611,7 @@ service-acc-key wsp-sa --service-file /tmp/wsp-sa.json
 modules run enum_google_workspace --customer-id CUSTOMER_ID --impersonate admin@YOUR_DOMAIN
 ```
 
-The full DWD setup — admin-console authorization, the per-module scope list, `--impersonate` / `workspace_admin_subject`, Directory Customer ID resolution (`--customer-id` / `configs set workspace_customer_id`), and Google Drive — is documented canonically in [Google Workspace Enumeration](Google-Workspace-Enumeration).
+The full DWD setup is documented canonically on the [Google Workspace Enumeration](Google-Workspace-Enumeration) page: admin-console authorization, the per-module scope list, how to impersonate an admin, resolving the Directory Customer ID, and Google Drive.
 
 ## Add Credentials Post-Startup (`creds add`)
 

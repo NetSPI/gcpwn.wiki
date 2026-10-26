@@ -6,11 +6,13 @@
 
 ## Common Download Workflow
 
+The common case is simple: add `--download` to a broad enumeration, and every module that supports content collection pulls its artifacts.
+
 ```bash
 modules run enum_all --iam --download
 ```
 
-For targeted collection:
+To collect from just one service, run that module with the same flag:
 
 ```bash
 modules run enum_cloudstorage --download
@@ -40,10 +42,13 @@ modules run enum_logging --download --output ./exports/logs
 
 ## `enum_all` Download Token Scoping
 
-`--download` on `enum_all` takes a **comma-separated** list whose values are EITHER a
-**category keyword** (runs that whole group) OR an **individual token** (that one
-download). There are no aliases — each download has exactly one canonical token
-(listed below); an unrecognized value errors and prints the full accepted set.
+On `enum_all`, `--download` can take an argument so you pull only part of the data instead
+of everything.
+
+The argument is a **comma-separated** list. Each value is either a **category keyword**,
+which runs that whole group, or an **individual token**, which runs that one download.
+There are no aliases — every download has exactly one canonical token, listed below. An
+unrecognized value errors out and prints the full accepted set.
 
 ```bash
 modules run enum_all --download                       # bare flag == "all"

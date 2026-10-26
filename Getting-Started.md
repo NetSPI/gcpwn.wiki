@@ -1,5 +1,8 @@
 # Getting Started
 
+This page gets gcpwn installed and walks you through your first session — loading a
+credential, running a baseline enumeration, and building an OpenGraph export.
+
 ## Requirements
 
 ### Core (required)
@@ -247,13 +250,14 @@ The command above is the recommended first run (`--expand-inherited` is recommen
 org/folder bindings fan down to every descendant project). `-o/--out` is an OUTPUT
 DIRECTORY; files are written into it as `opengraph_<folder_name>.json`.
 
-**What's in the graph:** by default a bare `process_og_gcpwn_data` builds a high-signal
-PRIVILEGE-ESCALATION graph (SA-impersonation / IAM-modification / code-execution-as-SA edges,
-collapsed `ROLE_OWNER`/`ROLE_EDITOR`, plus `CAN_READ_SECRET_DATA`); everything else is opt-in
-via knobs like `--edge-categories`, `--include-resource-iam`, and `--include-all`. For the
-full flag table and what each knob adds, see
-[OpenGraph Overview → TLDR: What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip)
-and [OpenGraph Default Priv-Escalation Mode → Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
+**What's in the graph:** by default, a bare `process_og_gcpwn_data` builds a high-signal
+privilege-escalation graph. It keeps the edges that matter most for escalation — service-account
+impersonation, IAM modification, and code-execution-as-a-service-account. It also collapses
+`ROLE_OWNER` and `ROLE_EDITOR`, and adds `CAN_READ_SECRET_DATA`. Everything else is opt-in,
+through knobs like `--edge-categories`, `--include-resource-iam`, and `--include-all`.
+
+For what the default graph contains and what each knob adds, see the
+[OpenGraph Overview](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
 The complete `process_og_gcpwn_data` flag reference is in the
 [Process Module Reference](Process-Module-Reference#user-content-process_og_gcpwn_data).
 

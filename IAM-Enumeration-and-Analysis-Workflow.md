@@ -8,6 +8,8 @@ This is the recommended path if your goal is permission mapping and escalation-p
 
 ## Step 1: Enumerate resources and policy bindings
 
+Start by pulling the resource hierarchy and every policy binding into the local cache.
+
 ```bash
 modules run enum_gcp --iam
 modules run enum_gcp_policy_bindings --ensure-tree
@@ -29,16 +31,16 @@ modules run enum_gcp_policy_bindings --resource-manager --storage --compute --se
 
 ### IAM Deny Policies
 
-Alongside the allow-policies (`getIamPolicy`), `enum_gcp_policy_bindings` also enumerates **IAM
-deny policies** (the `iam.googleapis.com` **v2** Policies API — a *separate* API that can
-**revoke** permissions an allow grant would otherwise give). For every cached
-organization / folder / project node it lists the attached deny policies and fetches each
-one's rules (denied principals, denied permissions, exception principals, denial
-condition), caching them into the **`iam_deny_policies`** table. The
-`iam.denypolicies.list` / `iam.denypolicies.get` permissions are recorded as evidence per
-scope. It's best-effort: if the IAM API is disabled or you lack the permission, deny
-enumeration is skipped without affecting the allow-policy pass (a run prints
-`[*] IAM deny policies cached: N`).
+`enum_gcp_policy_bindings` collects more than allow grants. Alongside the allow policies it
+reads via `getIamPolicy`, it also enumerates **IAM deny policies** — a separate
+`iam.googleapis.com` **v2** Policies API that can **revoke** permissions an allow grant
+would otherwise give. For every cached organization / folder / project node it lists the
+attached deny policies and fetches each one's rules: the denied principals, the denied
+permissions, any exception principals, and the denial condition. Those rows cache into the
+**`iam_deny_policies`** table, and the `iam.denypolicies.list` / `iam.denypolicies.get`
+permissions are recorded as evidence per scope. It's best-effort: if the IAM API is disabled
+or you lack the permission, deny enumeration is skipped without affecting the allow-policy
+pass (a run prints `[*] IAM deny policies cached: N`).
 
 ```bash
 # deny policies land automatically with the bindings run — inspect them via `data`:
@@ -100,7 +102,7 @@ creds info --csv
 modules run process_og_gcpwn_data --expand-inherited --reset --out ./bh_out
 ```
 
-`--out`/`-o` is an output **directory**; files are written as `opengraph_<folder>.json`. By default this is a high-signal privilege-escalation graph (plus `CAN_READ_SECRET_DATA`); `--expand-inherited` fans ancestor bindings down to descendants. Full default-set and flag reference: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior), [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories), and the [per-flag table](Process-Module-Reference#user-content-process_og_gcpwn_data). You can also build straight from a Cloud Asset Inventory export with `--cai-file` (no enumeration/SQLite) — see [Use Case 5](Common-Use-Cases#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file).
+`--out`/`-o` is an output **directory**; files are written as `opengraph_<folder>.json`. By default this is a high-signal privilege-escalation graph (plus `CAN_READ_SECRET_DATA`), and `--expand-inherited` fans ancestor bindings down to descendants. To go deeper, the [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior) page documents the full default set, [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories) explains the edge types, and the [per-flag table](Process-Module-Reference#user-content-process_og_gcpwn_data) lists every flag. You can also build straight from a Cloud Asset Inventory export with `--cai-file` (no enumeration/SQLite) — see [Use Case 5](Common-Use-Cases#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file).
 
 Then import the JSON into BloodHound CE — see [OpenGraph Overview and Usage](OpenGraph-Overview-and-Usage) for the output location and the import procedure.
 

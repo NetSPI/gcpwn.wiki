@@ -41,14 +41,16 @@ GCPwn is a Google Cloud offensive security assessment framework for workspace-dr
 
 ## Module Layout
 
-Modules live under `gcpwn/modules/` in four top-level areas — `gcp/` (per-service
-`enumeration`/`exploit`/`unauthenticated` modules), `workspace/` (Cloud Identity +
-Admin SDK Directory, split by API), `everything/` (cross-cutting runners like
-`enum_all`/`enum_gcp`/`process_gcp_iam_bindings`), and `opengraph/` (the BloodHound
-graph generator + text attack-path analysis). These are Python namespace packages;
-the authoritative module list lives in `gcpwn/mappings/module_mappings.json`. See the
-[Module Development Guide](Module-Development-Guide) for the full layout and dotted-path
-conventions.
+Modules live under `gcpwn/modules/`, organized into four top-level areas:
+
+- `gcp/` — per-service `enumeration`/`exploit`/`unauthenticated` modules
+- `workspace/` — Cloud Identity + Admin SDK Directory, split by API
+- `everything/` — cross-cutting runners like `enum_all`/`enum_gcp`/`process_gcp_iam_bindings`
+- `opengraph/` — the BloodHound graph generator + text attack-path analysis
+
+These are Python namespace packages, and the authoritative module list lives in
+`gcpwn/mappings/module_mappings.json`. For the full layout and dotted-path conventions,
+see the [Module Development Guide](Module-Development-Guide).
 
 ## Service Coverage
 

@@ -7,9 +7,8 @@ This page covers the two flags that most change OpenGraph size and shape:
 
 ## TLDR
 
-This page documents the two flags that most change graph size and shape:
-`--expand-inherited` and `--include-all`. Both are **off by default** — a bare
-run builds the high-signal privilege-escalation graph (see
+Both flags are **off by default** — a bare run builds the high-signal
+privilege-escalation graph (see
 [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior)).
 
 | Flag | Default | What It Does |
@@ -60,12 +59,12 @@ Typical use cases:
 
 ## `--include-all`
 
-By default the pipeline **keeps** the dangerous rule edges (and collapses a grant
-via `roles/owner` / `roles/editor` into a single `ROLE_OWNER` / `ROLE_EDITOR`
-edge — see [Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges))
-but **trims** the generic, non-escalation IAM binding edges. Use
-`--include-all` when you want broader IAM relationship coverage — it keeps those
-generic binding edges too, so you can see all bindings attached to
+By default the pipeline **keeps** the dangerous rule edges but **trims** the
+generic, non-escalation IAM binding edges. (Owner and editor grants also collapse
+into a single `ROLE_OWNER` / `ROLE_EDITOR` edge — see
+[Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges).)
+Use `--include-all` when you want broader IAM relationship coverage. It keeps
+those generic binding edges too, so you can see all bindings attached to
 `user:alice@example.com` even where the binding does not lead to privilege
 escalation. It also surfaces the `include_all_only` rules (currently just
 `CAN_CREATE_SA_OIDC_TOKEN`).
@@ -95,9 +94,9 @@ This is maximum coverage and maximum noise.
 
 1. Start with default mode for fast triage and `--expand-inherited` to get the best results.
 2. Add `--include-all` only when you explicitly need exhaustive graph relationships.
-3. Add `--cond-eval` to apply IAM-condition scoping — it narrows conditioned grants
-   to the resources matching recognized `resource.name` / `resource.type` predicates
-   (conservative; it never drops a half-understood condition). Conditioned bindings
-   are emitted with a `#cond:<hash>` suffix regardless of the flag; `--cond-eval`
-   changes *which resources* those grants reach. See
+3. Add `--cond-eval` to apply IAM-condition scoping. It narrows conditioned grants
+   to the resources matching recognized `resource.name` / `resource.type` predicates,
+   and stays conservative — it never drops a half-understood condition. Conditioned
+   bindings carry a `#cond:<hash>` suffix regardless of the flag; what `--cond-eval`
+   changes is *which resources* those grants reach. See
    [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).

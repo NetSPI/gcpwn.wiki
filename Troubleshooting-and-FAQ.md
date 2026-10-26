@@ -93,11 +93,11 @@ See [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).
 
 ## Why are my conditional IAM expressions not strictly evaluated?
 
-By default a conditioned grant is treated as **unconditional** — a deliberate over-grant that never hides a reachable path (at the cost of possibly over-reporting one). Add `--cond-eval` to narrow grants whose `resource.name`/`resource.type` predicates GCPwn can parse; a condition it can't fully parse is left un-narrowed, never dropped. Full mechanics (the `#cond:<hash>` node suffix + condition properties): see [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).
+By default a conditioned grant is treated as **unconditional** — a deliberate over-grant that never hides a reachable path, at the cost of possibly over-reporting one. Add `--cond-eval` to narrow grants whose `resource.name`/`resource.type` predicates GCPwn can parse; a condition it can't fully parse is left un-narrowed, never dropped. The [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals) page has the full mechanics.
 
 ## Why are there no KMS/BigQuery/Storage/resource-IAM edges in my graph?
 
-They're opt-in. By default `process_og_gcpwn_data` builds a high-signal privilege-escalation graph (plus the single data-read edge `CAN_READ_SECRET_DATA`); data-read and resource-only setIamPolicy edges are trimmed. Turn them on with `--edge-categories priv_escalation,sensitive_resource_access` (or `all`) and `--include-resource-iam`. Full breakdown: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior) and [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories).
+They're opt-in. By default `process_og_gcpwn_data` builds a high-signal privilege-escalation graph (plus the single data-read edge `CAN_READ_SECRET_DATA`), and trims the data-read and resource-only setIamPolicy edges. Turn them on with `--edge-categories priv_escalation,sensitive_resource_access` (or `all`) and `--include-resource-iam`. See [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior) for what ships on by default, and [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories) for the full list.
 
 ## How do I analyze findings?
 

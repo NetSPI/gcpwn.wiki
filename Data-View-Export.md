@@ -9,6 +9,8 @@ Use this page for SQL queries, export commands, and wipe operations against loca
 
 ## Query Data (SQL)
 
+Query the collected data directly with `data sql`. Point `--db` at the database you want, then pass an ordinary SQL statement:
+
 ```bash
 data sql --db service "SELECT * FROM iam_allow_policies LIMIT 25"
 data sql --db metadata "SELECT * FROM workspaces"
@@ -45,7 +47,7 @@ Inventory scan **upserts into the shared tables** other modules already use
 
 ## Export Data
 
-Supported formats:
+Export the collected tables to a file. Four formats are supported:
 
 - `csv`
 - `json`
@@ -78,6 +80,8 @@ data export csv --table cloudstorage_buckets --out-dir ./exports/csv
 
 ## Wipe Service Data (Destructive)
 
+`data wipe-service` deletes the collected service data from your local workspace. It is destructive, so handle it with care:
+
 ```bash
 data wipe-service --yes
 data wipe-service --all-workspaces --yes
@@ -102,6 +106,8 @@ Typical files:
 - `hierarchy_tree.svg`
 
 ## Quick Review Flow
+
+A fast end-to-end pass — enumerate, pull the policy bindings, export, then spot-check the results:
 
 ```bash
 modules run enum_all --iam

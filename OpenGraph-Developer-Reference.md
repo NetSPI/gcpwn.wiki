@@ -126,11 +126,11 @@ These structural edge kinds are emitted by the pipeline stages. They use camelCa
 | `CanJoin` | Public/org-domain → self-join-open group |
 | `CanRead` | `GCPAllUsers` → public Drive file |
 
-The identity/membership edge **definitions** (super-admin `CanImpersonate` / `CanResetPassword`, DWD, `MemberOf`, `CanJoin`, `CanRead`) are canonical in [OpenGraph - Node/Edge Tables > Identity / Membership Edges](OpenGraph-Node-Edge-Tables#user-content-identity--membership-edges); the `MemberOfPrincipalSet` CRM service-account principal sets are canonical in [Cloud Resource Manager ServiceAccount Principal Sets](OpenGraph-Node-Edge-Tables#user-content-cloud-resource-manager-serviceaccount-principal-sets).
+The identity and membership edges above — super-admin takeover, domain-wide delegation, group membership, and public access — are defined in full on the [Node/Edge Tables](OpenGraph-Node-Edge-Tables#user-content-identity--membership-edges) page. The `MemberOfPrincipalSet` CRM principal sets have their [own table](OpenGraph-Node-Edge-Tables#user-content-cloud-resource-manager-serviceaccount-principal-sets) there.
 
 ### WIF Exposure Badge
 
-Stage 4 tags each `GCPWorkloadIdentityProvider` / `GCPExternalIdentitySource` with blue-team-readable `wif_exposure_tier` / `wif_exposure_source` / `wif_exposure` properties so an analyst can see at a glance how open a federation path is (`external_unscoped` widest → `external_pinned` narrowest). `allUsers` is the only principal ever described as "anonymous"; broad-but-authenticated WIF trust is `external_unscoped`, not anonymous. The full badge table and the WIF pool/provider/selector graph shapes are canonical in [OpenGraph - Node/Edge Tables > Workload Identity Pools and Providers](OpenGraph-Node-Edge-Tables#user-content-workload-identity-pools-and-providers).
+Stage 4 tags each Workload Identity provider and external identity source with blue-team-readable exposure properties, so an analyst can see at a glance how open a federation path is — ranked from `external_unscoped` (widest) down to `external_pinned` (narrowest). `allUsers` is the only principal ever described as "anonymous"; broad-but-authenticated WIF trust is `external_unscoped`, not anonymous. The full badge table, along with the WIF pool, provider, and selector graph shapes, is canonical on the [Node/Edge Tables](OpenGraph-Node-Edge-Tables#user-content-workload-identity-pools-and-providers) page.
 
 ---
 

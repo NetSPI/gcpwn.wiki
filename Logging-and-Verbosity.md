@@ -142,4 +142,6 @@ See [Downloads to Disk](Downloads-to-Disk) for the full download flag set (inclu
 
 ## Errors and tracebacks
 
-If a module raises, GCPwn prints the full Python traceback (regardless of `-v`) and continues with the next project/module rather than aborting the whole run — so one service failing never kills a broad `enum_all`; the per-project failure is collected and reflected in the run's overall exit. For *expected* API conditions (403 denied, API disabled, 404 not found), GCPwn prints a concise one-line reason instead of a traceback via the shared error handler, so a wall of 403s does not bury the real signal.
+If a module raises, GCPwn prints the full Python traceback — always, regardless of `-v` — then moves on to the next project or module instead of aborting. One service failing never kills a broad `enum_all`. The per-project failure is still collected and reflected in the run's overall exit.
+
+*Expected* API conditions are handled differently. For a 403 denied, a disabled API, or a 404 not found, the shared error handler prints a concise one-line reason instead of a traceback — so a wall of 403s does not bury the real signal.

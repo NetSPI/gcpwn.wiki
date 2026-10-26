@@ -75,7 +75,7 @@ A single-permission rule fires when one permission is found on a binding in scop
 | `description` | Recommended | Human-readable edge description |
 | `example_command` | Recommended | Example exploit command (shown in edge properties) |
 
-Optional fields (`include_all_only`, `status`, `require_node_sa`, `default_include`, `sa_token_theft_without_actas`) and their full v5 semantics are in the authoritative [JSON Field Reference](OpenGraph-Developer-Reference#user-content-json-field-reference).
+There are more optional fields. They and their full v5 semantics are in the authoritative [JSON Field Reference](OpenGraph-Developer-Reference#user-content-json-field-reference).
 
 **Example:**
 
@@ -103,7 +103,7 @@ A combo rule fires when a principal holds **two** things simultaneously: a trigg
 | `via` | Yes | `"capability"` — no existing resource required (e.g. create a new Cloud Run service); `"resource"` — matching resource must already exist (e.g. reset a running VM) |
 | `act_as` | Yes | The actAs check: always `{"permissions": ["iam.serviceAccounts.actAs"], "on": "service-account"}` |
 
-Optional fields (`capability_resource_type`, `requires_resource_exists`, `same_project_required`, `status`, `description`, `example_command`) and their full v5 semantics are in the authoritative [Combo Field Reference](OpenGraph-Developer-Reference#user-content-combo-field-reference).
+There are more optional fields. They and their full v5 semantics are in the authoritative [Combo Field Reference](OpenGraph-Developer-Reference#user-content-combo-field-reference).
 
 **Capability example** (`via: "capability"` — no existing resource needed). This is an **illustrative** rule (not the shipping Cloud Run rule) that demonstrates the optional `capability_resource_type` field:
 

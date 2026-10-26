@@ -1,6 +1,6 @@
 # Module Development Guide
 
-This guide reflects the current package layout and helper APIs.
+This guide walks through adding a new module, using the current package layout and helper APIs.
 
 ## Codebase Layout for Modules
 
@@ -299,4 +299,4 @@ Relevant areas:
 
 ## OpenGraph-Specific Development
 
-Adding a new attack-path edge is its own workflow — edit the rule definitions (`og_defined_edges.json`) and permission map (`og_permission_to_roles_map.json`), then add OpenGraph unit tests. Full recipe and field reference: [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content) and [OpenGraph - Developer Reference](OpenGraph-Developer-Reference).
+Adding a new attack-path edge is its own workflow — edit the rule definitions (`og_defined_edges.json`) and permission map (`og_permission_to_roles_map.json`), then add OpenGraph unit tests. The full recipe is in [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content), and the field reference is in [OpenGraph - Developer Reference](OpenGraph-Developer-Reference).

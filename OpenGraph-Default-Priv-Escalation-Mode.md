@@ -27,7 +27,7 @@ Default dangerous-edge definitions come from `gcpwn/mappings/og_defined_edges.js
 
 ## Default Dangerous Rule Set
 
-The full, authoritative inventory — every edge kind, permission, and target, across all categories — lives in [OpenGraph - Node/Edge Tables > Dangerous Rule Edges](OpenGraph-Node-Edge-Tables#user-content-dangerous-rule-edges). A representative subset is shown here.
+The default graph's edges come from a rule set of single- and multi-permission attack techniques. The full, authoritative inventory — every edge kind, permission, and target, across all categories — lives on the [Dangerous Rule Edges](OpenGraph-Node-Edge-Tables#user-content-dangerous-rule-edges) section of the Node/Edge Tables page. A representative subset is shown here.
 
 ### Single-permission rules (priv_escalation)
 
@@ -47,7 +47,7 @@ See the [full single-permission table](OpenGraph-Node-Edge-Tables#user-content-d
 
 ¹ **`require_node_sa` filter** — these edges are only emitted for clusters that have a non-default service account configured on at least one node pool. Clusters whose node pools run as the Compute Engine default SA are excluded: that SA has minimal permissions by default and is rarely a useful escalation target.
 
-`CAN_READ_SECRET_DATA` (`secretmanager.versions.access`) is a single-permission rule in the **`sensitive_resource_access`** category, not `priv_escalation`. It is the one data-read edge on by default (it carries a `default_include` flag); the rest of that category, and all of `storage_read_access`, are opt-in. See [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories).
+`CAN_READ_SECRET_DATA` (`secretmanager.versions.access`) is a single-permission rule in the **`sensitive_resource_access`** category, not `priv_escalation`. It is the one data-read edge on by default (it carries a `default_include` flag); the rest of that category, and all of `storage_read_access`, are opt-in, as the [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories) section lays out.
 
 ### Multi-permission rules (combo rules)
 
@@ -72,8 +72,8 @@ For broad basic roles, default mode prefers a single collapsed edge over many in
 | `roles/owner` | `ROLE_OWNER` |
 | `roles/editor` | `ROLE_EDITOR` |
 
-The collapsed edge carries the folded rules in its properties (`dangerous_rule_names`, `dangerous_edge_types`, `dangerous_rule_descriptions`, `collapsed_role_name`, `collapsed_role_edge`). Combo (`*_AS_SA`) edges are **exempt** from collapsing, so they stay visible even when the grant source is `roles/owner` / `roles/editor`. By default these edges fan out only to service accounts and org/folder/project scopes; `--include-resource-iam` keeps their fan-out to other resources.
+The collapsed edge keeps the folded rules in its properties — the rule names, their edge types and descriptions, and the collapsed role name. Combo (`*_AS_SA`) edges are **exempt** from collapsing, so they stay visible even when the grant source is `roles/owner` / `roles/editor`. By default these edges fan out only to service accounts and org/folder/project scopes; `--include-resource-iam` keeps their fan-out to other resources.
 
-For the collapse mechanics and fan-out rationale in full, see [OpenGraph - Node/Edge Tables > Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges).
+The [Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges) section of the Node/Edge Tables page has the collapse mechanics and the fan-out rationale in full.
 
 If you need denser/raw graph coverage, use [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All).
