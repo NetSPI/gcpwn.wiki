@@ -44,19 +44,26 @@ data export excel
 
 ## Why doesn't `enum_all` run Cloud Asset Inventory?
 
-`enum_asset_inventory` is **opt-in**. A bare `modules run enum_all` deliberately skips it
-because org-wide CAI scans are slow. It is additive: run `modules run enum_all --modules asset-inventory`
-(aliases: `cai`, `asset`) to do everything PLUS the CAI scan, or run `modules run enum_asset_inventory` on its own.
-When it runs it upserts into the shared tables (IAM allow policies, hierarchy, service
-accounts/keys/roles, compute instances, WIF), so it doubles as a fallback when per-service
-enumeration is denied but `cloudasset.*` is granted.
+Because Cloud Asset Inventory (CAI — a GCP service that lists resources org-wide) is slow, so it's **opt-in**. Turn it on with a token:
+
+```bash
+modules run enum_all --modules asset-inventory   # everything PLUS the CAI scan
+modules run enum_asset_inventory                 # just the CAI scan
+```
+
+Token aliases: `cai`, `asset`. CAI upserts into the shared tables (IAM allow policies, hierarchy, service accounts/keys/roles, compute instances, WIF), so it also works as a fallback when per-service enumeration is denied but you hold `cloudasset.*`.
 
 ## Workspace enumeration returns no groups/users/devices
 
-The Google Workspace modules need a service account with **domain-wide delegation** and an
-**admin subject** to impersonate. Set it once with `configs set workspace_admin_subject
-admin@yourdomain.com`, or pass `--impersonate admin@yourdomain.com` on the module. See
-[Authentication Reference](Authentication-Reference#google-workspace-domain-wide-delegation).
+Workspace APIs need an admin identity to impersonate — a plain GCP credential isn't enough. Point the module at an admin:
+
+```bash
+modules run enum_google_workspace --impersonate admin@yourdomain.com
+# ...or set it once so you don't repeat the flag:
+configs set workspace_admin_subject admin@yourdomain.com
+```
+
+This needs a service account with **domain-wide delegation** (a Workspace setting that lets an SA act as your users). Full setup: [Authentication Reference](Authentication-Reference#google-workspace-domain-wide-delegation).
 
 ## Build the OpenGraph from a CAI export file (no enumeration / no SQLite)
 
@@ -93,11 +100,26 @@ See [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content).
 
 ## Why are my conditional IAM expressions not strictly evaluated?
 
-By default a conditioned grant is treated as **unconditional** — a deliberate over-grant that never hides a reachable path, at the cost of possibly over-reporting one. Add `--cond-eval` to narrow grants whose `resource.name`/`resource.type` predicates GCPwn can parse; a condition it can't fully parse is left un-narrowed, never dropped. The [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals) page has the full mechanics.
+On purpose: by default a conditioned grant (an IAM binding that only applies under a CEL condition) is treated as **unconditional**, so the graph never hides a reachable path — at the cost of maybe over-reporting one. To evaluate conditions instead, add `--cond-eval`:
+
+```bash
+modules run process_og_gcpwn_data --cond-eval --out Bloodhound_Output
+```
+
+It narrows grants whose `resource.name`/`resource.type` predicates GCPwn can parse; anything it can't fully parse is left un-narrowed, never dropped. Full mechanics: [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).
 
 ## Why are there no KMS/BigQuery/Storage/resource-IAM edges in my graph?
 
-They're opt-in. By default `process_og_gcpwn_data` builds a high-signal privilege-escalation graph (plus the single data-read edge `CAN_READ_SECRET_DATA`), and trims the data-read and resource-only setIamPolicy edges. Turn them on with `--edge-categories priv_escalation,sensitive_resource_access` (or `all`) and `--include-resource-iam`. See [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior) for what ships on by default, and [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories) for the full list.
+They're opt-in. By default the graph is high-signal privilege-escalation only (plus the one data-read edge `CAN_READ_SECRET_DATA`), so resource-IAM and data-read edges are trimmed. Turn them on:
+
+```bash
+modules run process_og_gcpwn_data \
+  --edge-categories priv_escalation,sensitive_resource_access \
+  --include-resource-iam --out Bloodhound_Output
+# (or --edge-categories all for everything)
+```
+
+What ships on by default: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior). The full edge list: [Edge Categories](OpenGraph-Overview-and-Usage#user-content-edge-categories).
 
 ## How do I analyze findings?
 

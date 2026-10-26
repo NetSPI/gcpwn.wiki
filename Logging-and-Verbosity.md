@@ -1,12 +1,15 @@
 # Logging & Verbosity
 
-GCPwn has three independent knobs that control what you see and what gets recorded:
+Three independent knobs control what you see on screen and what gets written to disk. Mix them freely (quiet-but-tabular, verbose-but-plain, etc.):
+
+```bash
+modules run enum_cloudstorage --buckets -v   # 1. verbosity: add [DEBUG] lines to any run
+configs set std_output_format table          # 2. output format: render results as tables
+```
 
 1. **Verbosity** — the per-run `-v` / `--debug` flag (adds `[DEBUG]` lines).
 2. **Output format** — the `std_output_format` config (`text` vs `table`).
-3. **On-disk records** — an automatic run-history log, plus greppable `[DOWNLOAD]` lines for content pulls.
-
-They are orthogonal: you can run quiet-but-tabular, or verbose-but-plain, in any combination.
+3. **On-disk records** — an automatic run-history log, plus greppable `[DOWNLOAD]` lines for content pulls (always on, nothing to set).
 
 ## Table of Contents
 - [Verbosity: `-v` / `--debug`](#user-content-verbosity--v----debug)
@@ -18,8 +21,6 @@ They are orthogonal: you can run quiet-but-tabular, or verbose-but-plain, in any
 
 ## Verbosity: `-v` / `--debug`
 
-Verbosity is a **per-run flag**, not a saved config — add `-v` (or `--debug`, they are the same flag) to any `modules run ...` invocation. It turns on `[DEBUG]` lines that show per-call detail: the API being called, the arguments/URLs (sanitized), page counts, and so on. Without it you get the normal info/warning/error stream only.
-
 ```bash
 # quiet (default): info/warnings/errors + the end-of-run summary
 modules run enum_cloudstorage --buckets
@@ -27,6 +28,8 @@ modules run enum_cloudstorage --buckets
 # verbose: the same, plus [DEBUG] lines for each API call / decision point
 modules run enum_cloudstorage --buckets -v
 ```
+
+Add `-v` (or `--debug` — same flag) to any `modules run ...`. It is a **per-run flag**, not a saved setting. `[DEBUG]` lines show per-call detail: the API called, the (sanitized) arguments, page counts, and so on.
 
 What the extra `[DEBUG]` lines look like (fake data):
 
@@ -41,8 +44,6 @@ What the extra `[DEBUG]` lines look like (fake data):
 
 ## Output format: text vs table
 
-Separate from verbosity, `std_output_format` controls how **result tables** render. It is a **saved workspace config** (persists across runs), set from the REPL:
-
 ```text
 configs set std_output_format table   # render results as ASCII tables
 configs set std_output_format text    # plain line output (DEFAULT)
@@ -50,8 +51,10 @@ configs list                          # see the current value
 configs unset std_output_format       # back to the default (text)
 ```
 
-- `text` (default) — one resource per line/block; grep-friendly, needs no extra dependency.
-- `table` — aligned ASCII tables (via `prettytable`); easier to scan. Needs the optional extra: `pip install "gcpwn[table]"` (or `pip install prettytable` from a git clone). If it is not installed, GCPwn falls back to text.
+`std_output_format` controls how **result tables** render. Unlike `-v`, it is a **saved setting** — set it once and it persists across runs.
+
+- `text` (default) — one resource per line/block; grep-friendly, no extra dependency.
+- `table` — aligned ASCII tables; easier to scan. Needs the optional extra `pip install "gcpwn[table]"` (or `pip install prettytable` from a git clone). If it isn't installed, GCPwn falls back to text.
 
 `text` (default) — a `Columns:` / `Rows:` header, then each row as an `- item N` block:
 

@@ -1,12 +1,16 @@
 # Downloads to Disk
 
-`--download` enables artifact/content collection for modules that support it.
+Add `--download` to any enumeration to pull the actual file **contents** — bucket objects, secret values, function source, BigQuery rows, and more — onto your local disk. Without it, enumeration only lists *what exists*, never the data inside.
+
+```bash
+modules run enum_all --iam --download    # enumerate everything, and pull every artifact it finds
+```
 
 **On this page:** [Common workflow](#user-content-common-download-workflow) · [Cloud Logging](#user-content-cloud-logging-downloads-capped-per-log) · [token scoping](#user-content-enum_all-download-token-scoping) · [`--download-timeout`](#user-content-capping-download-time---download-timeout) · [Google Drive](#user-content-google-drive-content---download-google-drive) · [token categories](#user-content-download-token-categories) · [output location](#user-content-output-location) · [folder layout](#user-content-folder-layout-what-you-will-see) · [paths by token](#user-content-common-download-paths-by-token)
 
 ## Common Download Workflow
 
-The common case is simple: add `--download` to a broad enumeration, and every module that supports content collection pulls its artifacts.
+Add `--download` to a broad run and every module that supports it pulls its artifacts:
 
 ```bash
 modules run enum_all --iam --download
@@ -22,93 +26,70 @@ modules run enum_cloudfunctions --download
 
 ## Cloud Logging Downloads (capped per log)
 
-By default `enum_logging` only lists the log "groups" (sinks with their export
-destinations + writer SAs, buckets, log names, and metrics). Pass `--download` to pull
-recent log **entries** to JSON. To keep projects with many logs bounded, downloads are
-capped **per log** by `--download-limit` (default `1000`):
+```bash
+modules run enum_logging --download                  # pull recent log entries to JSON
+modules run enum_logging --download --download-limit 250
+```
+
+Normally `enum_logging` lists only the log "groups" (sinks, buckets, log names, metrics). `--download` also pulls recent log **entries** to JSON, capped **per log** by `--download-limit` (default `1000`) so a project with many logs stays bounded.
 
 ```bash
-modules run enum_logging --download
-modules run enum_logging --download --download-limit 250
+# only specific logs, or a custom output directory
 modules run enum_logging --download --logs cloudaudit.googleapis.com/activity,cloudaudit.googleapis.com/data_access
 modules run enum_logging --download --output ./exports/logs
 ```
 
-- `--logs` limits the download to a comma-separated set of log names (default: all
-  discovered logs).
-- `--output` overrides the output directory for the downloaded entry files.
-- Without `--logs`, every discovered log is fetched, each independently capped at
-  `--download-limit` entries.
+- `--logs` — comma-separated log names to fetch (default: all discovered).
+- `--output` — output directory for the entry files.
 
 ## `enum_all` Download Token Scoping
 
-On `enum_all`, `--download` can take an argument so you pull only part of the data instead
-of everything.
-
-The argument is a **comma-separated** list. Each value is either a **category keyword**,
-which runs that whole group, or an **individual token**, which runs that one download.
-There are no aliases — every download has exactly one canonical token, listed below. An
-unrecognized value errors out and prints the full accepted set.
+On `enum_all`, give `--download` an argument to pull only *part* of the data instead of everything:
 
 ```bash
 modules run enum_all --download                       # bare flag == "all"
-modules run enum_all --download metadata              # the whole metadata group
-modules run enum_all --download content               # the whole content group
-modules run enum_all --download buckets,secrets,bigquery_tables   # individual tokens
-modules run enum_all --download compute_artifacts     # explicit-only (see note)
-modules run enum_all --download --dont-download buckets,secrets   # all-except
+modules run enum_all --download metadata              # a whole category (see table below)
+modules run enum_all --download content               # the other category
+modules run enum_all --download buckets,secrets,bigquery_tables   # just these downloads
+modules run enum_all --download --dont-download buckets,secrets   # everything except these
 ```
+
+The argument is a **comma-separated** list. Each value is either a **category keyword** (runs that whole group) or an **individual token** (runs that one download) — all listed in [Download Token Categories](#user-content-download-token-categories) below. An unrecognized value errors out and prints the full accepted set.
 
 ## Capping Download Time (`--download-timeout`)
 
-Some download types are unbounded in wall-clock time — a bucket with thousands of
-blobs, a chatty secret set, or serial-port logs can run far longer than the rest of the
-enumeration. `--download-timeout <seconds>` puts a **per-unit** wall-clock cap on
-downloads so one slow target can't stall the whole run. When a unit exceeds the budget,
-gcpwn prints a one-time notice, **skips the remainder of that unit, and moves on** to the
-next one. `0`/unset (the default) means unlimited.
-
-The "unit" the clock resets against depends on the service:
-
-- **Cloud Storage** — the budget is **per bucket**. Each bucket gets its own fresh
-  `<seconds>`; hitting the cap on one bucket skips that bucket's remaining blobs but the
-  next bucket starts with a full budget. (A fast bucket is never penalized for a slow one.)
-- **Every other download type** (secrets, function sources, BigQuery table data, serial
-  output, screenshots, compute artifacts, Cloud Build logs, Composer configs, Cloud Run
-  revision env, Cloud Tasks requests, Firestore data, Artifact Registry files, Batch
-  scripts, API-key content, log entries, …) — the budget is **per download type, per
-  project**. The clock resets for each type, so a slow type doesn't eat another type's time.
+Stops one slow target (a bucket with thousands of objects, serial-port logs) from stalling the run:
 
 ```bash
-# Give every download type (and every bucket) at most 120s before moving on
-modules run enum_all --download --download-timeout 120
+modules run enum_all --download --download-timeout 120   # 120s max per unit, then skip and move on
+```
 
-# Scope the downloads AND time-box them: metadata group, 30s per type
-modules run enum_all --download metadata --download-timeout 30
+`--download-timeout <seconds>` caps each **unit** of download. When a unit runs over, gcpwn prints a one-time notice, skips the rest of that unit, and continues to the next. `0`/unset (default) = unlimited.
 
-# Content downloads, but no single bucket may run longer than 60s
+```bash
+modules run enum_all --download metadata --download-timeout 30   # scope + time-box together
 modules run enum_all --download content --download-timeout 60
 ```
 
-`--download-timeout` is a top-level `enum_all` flag: set it once and it applies to
-**every** download type the run touches (it is propagated to per-service downloads via the
-session). `enum_gcp` accepts the same flag. It composes with `--download`/`--dont-download`
-scoping and with per-service caps like Cloud Logging's `--download-limit`.
+<details>
+<summary>What counts as one "unit" (per bucket vs. per type)</summary>
+
+- **Cloud Storage** — the budget is **per bucket**. Each bucket gets its own fresh `<seconds>`; hitting the cap on one bucket skips that bucket's remaining objects, but the next bucket starts with a full budget.
+- **Every other download type** (secrets, function source, BigQuery table data, serial output, screenshots, compute artifacts, Cloud Build logs, Composer configs, Cloud Run revision env, Cloud Tasks requests, Firestore data, Artifact Registry files, Batch scripts, API-key content, log entries, …) — the budget is **per download type, per project**. The clock resets for each type, so a slow type doesn't eat another type's time.
+
+</details>
+
+`--download-timeout` is a top-level `enum_all` / `enum_gcp` flag: set it once and it applies to **every** download type the run touches. It composes with `--download`/`--dont-download` scoping and with per-service caps like Cloud Logging's `--download-limit`.
 
 ## Google Drive Content (`--download-google-drive`)
 
-Google Drive is a **Workspace** data plane, not a GCP per-project download — so it is **not**
-part of the `--download` categories below and is **never pulled by the GCP download tokens**.
-Because a full Drive content sweep is heavy and noisy, it is a separate, explicit opt-in:
+Google Drive files live in Google **Workspace**, not in a GCP project — so they are a separate opt-in and are **never** pulled by the `--download` tokens below:
 
 ```bash
-modules run enum_all --download-google-drive        # adds a Workspace-phase enum_drive --all-users --download
+modules run enum_all --download-google-drive    # adds a Workspace phase: enum_drive --all-users --download
 ```
 
-When set, `enum_all`'s trailing Google Workspace phase runs `enum_drive --all-users --download`
-(lists AND downloads Drive file content for every cached user). Omit it and no Drive files are
-touched. For finer control (public-only, exposure/owner filters, secret-scan, or downloading as a
-specific credential) run `enum_drive` directly — see its module page.
+This lists *and* downloads Drive file content for every cached user — heavy and noisy, hence opt-in. Omit it and no Drive files are touched. For finer control (public-only, exposure/owner filters, secret-scan, downloading as a specific credential), run `enum_drive` directly — see [Google Workspace Enumeration](Google-Workspace-Enumeration).
 
 ## Download Token Categories
 
@@ -179,7 +160,7 @@ gcpwn_output/
 
 ## Notes
 
-- Some modules let you override output location with module-specific flags (for example `--output` on some modules).
+- Some modules let you override the output location with `--output`, e.g. `modules run enum_logging --download --output ./exports/logs`.
 - If a module cannot resolve a project context, it may use `global` instead of a project ID in the path.
 - Folder names are normalized/sanitized automatically (workspace name, service name, and filenames).
 

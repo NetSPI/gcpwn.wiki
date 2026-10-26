@@ -1,32 +1,25 @@
 # Getting Started
 
-This page gets gcpwn installed and walks you through your first session — loading a
-credential, running a baseline enumeration, and building an OpenGraph export.
+Install gcpwn, load a credential, run your first enumeration, and build an attack-path graph. Your whole first session is below — copy-paste as you go.
 
 ## Requirements
 
-### Core (required)
+Only two things are required; everything else is optional.
 
-- Python `3.11+`
-- `pip`
+- **Python 3.11+**
+- **pip**
 
-### Common optional tools
+Optional extras — install a line only if you want that feature:
 
-- `gcloud` CLI  
-  Used for ADC-based authentication workflows (ex. `gcloud auth login`).
-
-- `prettytable`  
-  Enables table-formatted terminal output mode rather than just txt stdout.
-
-- `xlsxwriter`  
-  Enables Excel (`.xlsx`) export support (ex. `data export excel`).
+| Install this | To get |
+|---|---|
+| `gcloud` CLI (via your OS package manager) | ADC login auth, e.g. `gcloud auth login` |
+| `pip install prettytable==3.18.0` | table-formatted terminal output (instead of plain text) |
+| `pip install xlsxwriter==3.2.9` | Excel export, e.g. `data export excel` |
 
 ## Install Options
 
-Choose the install option that fits your workflow. The four options and where each one
-writes its SQLite database are summarized in [Database locations](#user-content-database-locations)
-at the end of this section. Downloaded artifacts and exports are written under `gcpwn_output/`
-in the runtime location (or the mounted output path in Docker).
+Pick **one** option. All four end at the same gcpwn prompt. Collected data lands in a local SQLite database whose path depends on the option — see [Database locations](#user-content-database-locations) below.
 
 ### Option 1: Clone + venv (recommended for contributors)
 
@@ -37,42 +30,21 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
-```
-
-Optional extras:
-
-```bash
-pip install prettytable==3.18.0
-pip install xlsxwriter==3.2.9
-```
-
-Run:
-
-```bash
 python -m gcpwn
 ```
+
+Optional extras: `pip install prettytable==3.18.0` and/or `pip install xlsxwriter==3.2.9`.
 
 ### Option 2: PyPI install
 
 ```bash
 pip3 install gcpwn
-```
-
-Optional extras:
-
-```bash
-pip3 install "gcpwn[table]"
-pip3 install "gcpwn[excel]"
-pip3 install "gcpwn[table,excel]"
-```
-
-Run:
-
-```bash
 gcpwn
 ```
 
-If the shell cannot find `gcpwn`:
+With extras: `pip3 install "gcpwn[table]"`, `"gcpwn[excel]"`, or `"gcpwn[table,excel]"`.
+
+If your shell can't find `gcpwn`, run it as a module instead:
 
 ```bash
 python -m gcpwn
@@ -80,13 +52,7 @@ python -m gcpwn
 
 ### Option 3: Release Download
 
-Download a release binary from GitHub Releases:
-
-- https://github.com/NetSPI/gcpwn/releases
-
-Use the binary asset that matches your OS and CPU architecture (for example, Linux/macOS/Windows and `amd64` vs `arm64`).
-
-Example (Linux/macOS):
+Grab the binary for your OS + CPU (Linux/macOS/Windows, `amd64` vs `arm64`) from https://github.com/NetSPI/gcpwn/releases, then:
 
 ```bash
 chmod +x ./gcpwn
@@ -100,20 +66,17 @@ docker build -t gcpwn .
 docker run --rm -it gcpwn
 ```
 
+<details><summary>Docker: build with extras, or persist data/output to the host</summary>
+
 Build with optional extras:
 
 ```bash
-# prettytable extra
-docker build --build-arg GCPWN_EXTRAS=table -t gcpwn .
-
-# xlsxwriter extra
-docker build --build-arg GCPWN_EXTRAS=excel -t gcpwn .
-
-# both extras
-docker build --build-arg GCPWN_EXTRAS=table,excel -t gcpwn .
+docker build --build-arg GCPWN_EXTRAS=table -t gcpwn .          # prettytable
+docker build --build-arg GCPWN_EXTRAS=excel -t gcpwn .          # xlsxwriter
+docker build --build-arg GCPWN_EXTRAS=table,excel -t gcpwn .    # both
 ```
 
-With output/data persistence:
+Keep the database and downloads on the host with volume mounts:
 
 ```bash
 docker run --rm -it \
@@ -121,10 +84,11 @@ docker run --rm -it \
   -v "$(pwd)/gcpwn_output:/opt/gcpwn/gcpwn_output" \
   gcpwn
 ```
+</details>
 
 ### Database locations
 
-GCPwn stores collected data in local SQLite databases; the path depends on how you installed:
+GCPwn saves everything it collects to a local SQLite database. Where it lives depends on your install:
 
 | Install method | Database location |
 |---|---|
@@ -133,170 +97,149 @@ GCPwn stores collected data in local SQLite databases; the path depends on how y
 | Option 3: Release binary | `~/.gcpwn/databases/gcpwn.db` (the binary cannot write next to itself) |
 | Option 4: Docker | `/opt/gcpwn/databases/` in-container; host `$(pwd)/databases/` with the volume mount above |
 
-Quick path check: `python -c "from gcpwn.core.db import DataController as D; print(D.database_path)"`.
-For a clean reset, remove the `databases/` directory for your install location.
+Check your exact path: `python -c "from gcpwn.core.db import DataController as D; print(D.database_path)"`. To start clean, delete the `databases/` directory for your install. Downloads and exports go under `gcpwn_output/` (or the mounted output path in Docker).
 
 ## First Interactive Session
 
-Launch gcpwn (`python -m gcpwn` or `gcpwn`) and you land at its **interactive prompt**
-(e.g. `(PROJECT:CRED)>`). The `modules run`, `creds`, and `data` commands below are
-typed **there**, not in your OS shell. (`gcloud` commands are the exception — run those
-in your shell before/while gcpwn runs.)
+Launch gcpwn and you land at an **interactive prompt** (e.g. `(PROJECT:CRED)>`). Type every `creds`, `projects`, `modules`, and `data` command **at that prompt** — not in your OS shell. (Only `gcloud` commands run in your shell.)
 
-1. **Create or select a workspace at startup.** A *workspace* is a named container that
-   stores the credentials you load and all data gcpwn collects — you name one the first
-   time you launch (it is local to gcpwn and unrelated to Google Workspace).
-2. **Add or select a credential** with `creds add` — for example
-   `creds add CRED_NAME --type service --service-file /path/to/key.json`, or
-   `creds add CRED_NAME --type adc`. Full flag list in
-   [Authentication Reference](Authentication-Reference).
-3. If using ADC, set your active project context when needed (in your OS shell):
+Here is a complete first run — load a service-account key, enumerate, review:
 
 ```bash
-gcloud config set project <PROJECT_ID>
+python -m gcpwn                                                   # or: gcpwn
+
+# You'll be asked to name a workspace the first time — just type one.
+
+creds add CRED_NAME --type service --service-file /path/to/key.json
+creds info                                                        # who am I?
+modules run enum_all --iam                                        # find resources + my permissions
+creds info --csv                                                  # what can I do?
+data export excel                                                 # what can I see?
 ```
 
-4. Run baseline collection (at the gcpwn prompt):
+That's the core loop: **load → enumerate → review**. Each step is explained below.
+
+### 1. Workspace
+
+A *workspace* is just a named box that holds the credentials you load and everything gcpwn collects. You name one the first time you launch; it is local to gcpwn and has nothing to do with Google Workspace.
+
+### 2. Load a credential
+
+Add the credential you want to use with `creds add`:
 
 ```bash
-# Minimal first pass
-modules run enum_all
+# A service-account JSON key (most common)
+creds add CRED_NAME --type service --service-file /path/to/key.json
 
-# Common day-one run: enumerate with IAM checks
-modules run enum_all --iam
-
-# Faster: probe enabled APIs first + run 4 services in parallel
-modules run enum_all --iam --filter-enabled-services --parallel-services 4
+# ...or Application Default Credentials (what gcloud set up)
+creds add CRED_NAME --type adc
 ```
 
-`enum_all` covers the full catalog of supported GCP services, then runs a once-only
-Google Workspace phase. (`enum_gcp` is identical but skips Workspace;
-`enum_google_workspace` runs only the Workspace enumerators.) The common flags:
+Other auth types and every flag are in [Authentication Reference](Authentication-Reference). If you used ADC, set your active project in your **OS shell** first: `gcloud config set project PROJECT_ID`.
+
+### 3. Enumerate
+
+`enum_all` walks the full catalog of supported GCP services, then runs a one-time Google Workspace phase.
+
+```bash
+modules run enum_all                      # minimal first pass
+modules run enum_all --iam                # day-one default: also check your permissions
+modules run enum_all --iam --filter-enabled-services --parallel-services 4   # faster
+```
+
+`enum_gcp` is the same but skips Workspace; `enum_google_workspace` runs only the Workspace enumerators. See the full catalog anytime with `modules run enum_all --list-modules`.
+
+The flags you'll reach for most:
 
 | Flag | What it does |
 |---|---|
-| `--iam` | Run the per-module IAM permission checks alongside enumeration. |
-| `--filter-enabled-services` | Probe `serviceusage` first; run only services whose API is enabled (falls back to all if the probe is denied/empty). |
-| `--parallel-services N` | Run N services in parallel across projects (default 1 = sequential). |
-| `--modules <tokens>` | Run only these services (comma/space separated short or full names, e.g. `iam,storage gke`); omit to run all. `--list-modules` prints the catalog. |
-| `--dont-modules <tokens>` | Run everything *except* these (alias `--exclude-modules`); exclusion wins on overlap. |
-| `--download [token]` | Collect artifacts to disk; `--dont-download <tokens>` and `--download-timeout <sec>` tune it. See [Downloads to Disk → Download Token Categories](Downloads-to-Disk#user-content-download-token-categories) for the full token matrix. |
-| `--all-permissions` | Brute-force the full permission catalog (slow). See [Use Case 3](Common-Use-Cases#user-content-use-case-3-brute-force-permissions-path). |
-| `--modules asset-inventory` | Add the opt-in Cloud Asset Inventory pull (additive; a bare `enum_all` skips it). |
-| `--no-enum-resources` | Reuse the cached hierarchy instead of re-discovering projects/folders/orgs. |
-| allowlist flags | `--project-/--folder-/--org-allowlist[-file]` and `--parent-allowlist-*` scope the run; omit all to cover every discovered resource. See [Authentication Reference](Authentication-Reference) and [CLI Module Reference](CLI-Module-Reference). |
+| `--iam` | Also run the per-module IAM permission checks (what you can *do*, not just what exists). |
+| `--filter-enabled-services` | Probe `serviceusage` first and run only services whose API is on (falls back to all if the probe is denied/empty). |
+| `--parallel-services N` | Run N services at once (default 1 = one at a time), e.g. `--parallel-services 4`. |
+| `--modules <tokens>` | Run only these services, e.g. `--modules iam,storage gke`; omit to run all. |
+| `--dont-modules <tokens>` | Run everything *except* these (alias `--exclude-modules`), e.g. `--dont-modules compute`. |
+| `--download [token]` | Also pull artifacts to disk. Tune with `--dont-download` / `--download-timeout`; token matrix in [Downloads to Disk](Downloads-to-Disk#user-content-download-token-categories). |
+| `--all-permissions` | Brute-force the entire permission catalog (slow). See [Use Case 3](Common-Use-Cases#user-content-use-case-3-brute-force-permissions-path). |
+| `--modules asset-inventory` | Add the opt-in Cloud Asset Inventory pull (additive; bare `enum_all` skips it). |
+| `--no-enum-resources` | Reuse the cached project/folder/org hierarchy instead of re-discovering it. |
+| allowlist flags | Scope the run to specific resources, e.g. `--project-allowlist PROJECT_ID`; omit all to cover everything found. See collapsible below. |
 
-> **Workspace & Cloud Asset Inventory setup** (edge cases most first runs skip):
->
-> <details><summary>Google Workspace needs admin / domain-wide-delegation creds</summary>
->
-> GCP credentials do **not** grant Workspace access. The Workspace enumerators call the
-> Cloud Identity / Admin SDK Directory APIs, which need a principal Workspace recognizes as
-> an admin — either an **admin user** credential or a **service account with domain-wide
-> delegation** that impersonates an admin via `--impersonate <admin@domain>`. Directory
-> scoping uses a `directoryCustomerId` (`C...`) from `--customer-id`, the `workspace_customer_id`
-> config, or derived from the GCP org (`--org-id`). Full details:
-> [Authentication Reference → Google Workspace (Domain-Wide Delegation)](Authentication-Reference#google-workspace-domain-wide-delegation)
-> and [Google Workspace Enumeration](Google-Workspace-Enumeration).
-> </details>
->
-> <details><summary>Cloud Asset Inventory is opt-in</summary>
->
-> A bare `enum_all` SKIPS it; opt in with the `--modules asset-inventory` token (aliases
-> `cai`, `asset`) — there is no `--asset-inventory` flag. Because it is additive, selecting
-> only its token still runs every other service PLUS it. It `list_assets` (RESOURCE +
-> IAM_POLICY) at project/folder/org scope and UPSERTS into the shared workspace tables as a
-> force-multiplier and fallback. See [Use Case 5](Common-Use-Cases#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file).
-> </details>
->
-> <details><summary>Allowlist scoping</summary>
->
-> Omit all allowlist flags to run against every discovered resource; supply any allowlist to
-> restrict non-RM modules to the in-scope projects. Direct flags accept inline IDs, `--*-allowlist-file`
-> variants a file (one ID per line), and `--parent-allowlist-folder*`/`--parent-allowlist-org*`
-> scope to all descendants (intersected with direct allowlists). `enum_gcp_policy_bindings` always
-> runs once at the end over all cached resources regardless of allowlists.
-> </details>
+<details><summary>Google Workspace needs admin / domain-wide-delegation creds</summary>
 
-5. Analyze and export what was collected:
+GCP credentials do **not** grant Workspace access. The Workspace enumerators call the Cloud Identity / Admin SDK Directory APIs, which need a principal Workspace recognizes as an admin — either an **admin user** credential or a **service account with domain-wide delegation** that impersonates an admin via `--impersonate <admin@domain>`. Directory scoping uses a `directoryCustomerId` (`C0xxxxxxx`) from `--customer-id`, the `workspace_customer_id` config, or derived from the GCP org (`--org-id`). Full details: [Authentication Reference → Google Workspace (Domain-Wide Delegation)](Authentication-Reference#google-workspace-domain-wide-delegation) and [Google Workspace Enumeration](Google-Workspace-Enumeration).
+</details>
 
-- Review permissions enumerated for the credentials used (What are my permissions?)
+<details><summary>Cloud Asset Inventory is opt-in</summary>
+
+A bare `enum_all` SKIPS it; opt in with the `--modules asset-inventory` token (aliases `cai`, `asset`) — there is no `--asset-inventory` flag. Because it is additive, selecting only its token still runs every other service PLUS it. It `list_assets` (RESOURCE + IAM_POLICY) at project/folder/org scope and UPSERTS into the shared workspace tables as a force-multiplier and fallback. See [Use Case 5](Common-Use-Cases#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file).
+</details>
+
+<details><summary>Allowlist scoping (limit the run to certain projects/folders/orgs)</summary>
+
+Omit all allowlist flags to run against every discovered resource; supply any allowlist to restrict non-RM modules to the in-scope projects. Direct flags accept inline IDs (e.g. `--project-allowlist PROJECT_ID`), `--*-allowlist-file` variants take a file (one ID per line), and `--parent-allowlist-folder*`/`--parent-allowlist-org*` scope to all descendants (intersected with direct allowlists). `enum_gcp_policy_bindings` always runs once at the end over all cached resources regardless of allowlists. Full list in [CLI Module Reference](CLI-Module-Reference).
+</details>
+
+### 4. Review and export
+
+Three questions, three commands:
 
 ```bash
-creds info
+creds info          # What are my permissions?  (add --csv for a file)
 creds info --csv
-```
-
-- Review the data enumerated in Excel or CSV (What data/services can I see?)
-
-```bash
-data export excel
+data export excel   # What data/services can I see?  (or: data export csv)
 data export csv
 ```
 
-- Review the data written to disk or downloaded (What can I download?)
+Anything downloaded to disk lands here:
 
 ```text
 ./gcpwn_output/<workspace_id>_<workspace_name_slug>/
 ```
 
-6. Build OpenGraph JSON for BloodHound import:
+### 5. Build the attack-path graph (OpenGraph → BloodHound)
+
+This turns what you collected into a privilege-escalation graph you can open in BloodHound.
 
 ```bash
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-The command above is the recommended first run (`--expand-inherited` is recommended so
-org/folder bindings fan down to every descendant project). `-o/--out` is an OUTPUT
-DIRECTORY; files are written into it as `opengraph_<folder_name>.json`.
+Run this first. `--expand-inherited` is recommended so org/folder IAM bindings fan down to every project under them. `-o/--out` is an **output directory**; files are written into it as `opengraph_<folder_name>.json`.
 
-**What's in the graph:** by default, a bare `process_og_gcpwn_data` builds a high-signal
-privilege-escalation graph. It keeps the edges that matter most for escalation — service-account
-impersonation, IAM modification, and code-execution-as-a-service-account. It also collapses
-`ROLE_OWNER` and `ROLE_EDITOR`, and adds `CAN_READ_SECRET_DATA`. Everything else is opt-in,
-through knobs like `--edge-categories`, `--include-resource-iam`, and `--include-all`.
+By default this builds a **high-signal privilege-escalation graph** — it keeps the edges that matter most for escalation (service-account impersonation, IAM modification, and code-execution-as-a-service-account), collapses `ROLE_OWNER`/`ROLE_EDITOR`, and adds `CAN_READ_SECRET_DATA`. Everything else is opt-in via knobs like `--edge-categories`, `--include-resource-iam`, and `--include-all`.
 
-For what the default graph contains and what each knob adds, see the
-[OpenGraph Overview](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
-The complete `process_og_gcpwn_data` flag reference is in the
-[Process Module Reference](Process-Module-Reference#user-content-process_og_gcpwn_data).
+- What the default graph contains + which knob to flip: [OpenGraph Overview](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip)
+- Every `process_og_gcpwn_data` flag: [Process Module Reference](Process-Module-Reference#user-content-process_og_gcpwn_data)
+- Install BloodHound CE: https://bloodhound.specterops.io/get-started/quickstart/community-edition-quickstart
 
-7. (Optional) Analyze the attack paths as **text**, without the BloodHound UI — handy when BloodHound isn't set up or the graph is too large for it to load:
+<details><summary>Skip enumeration entirely: build the graph straight from a Cloud Asset Inventory file</summary>
+
+No prior enumeration or SQLite needed:
 
 ```bash
-# Who can reach roles/owner or roles/editor (shortest path per principal; the default)
+modules run process_og_gcpwn_data --cai-file ./assets.ndjson
+```
+
+For the full `gcloud asset export` → `--cai-file` recipe see [Common Use Cases → Use Case 5](Common-Use-Cases#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file).
+</details>
+
+### 6. (Optional) Read attack paths as text — no BloodHound UI
+
+Handy when BloodHound isn't set up or the graph is too big for it to load. Reads the exported JSON directly; read-only, no credentials needed.
+
+```bash
+# Who can reach roles/owner (shortest path per principal)
 modules run process_og_attack_paths --graph-json ./Bloodhound_Output/opengraph_Bloodhound_Output.json --to-role roles/owner
 ```
 
-`process_og_attack_paths` reads the exported JSON directly (read-only, no credentials needed). See [OpenGraph Overview — Text-Based Path Analysis](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui) for scoped queries, combo paths, and sample output.
-
-Alternatively, build the graph directly from a Cloud Asset Inventory export file with no
-prior enumeration or SQLite needed (`process_og_gcpwn_data --cai-file ./assets.ndjson`). For
-the full `gcloud asset export` → `--cai-file` recipe see
-[Common Use Cases → Use Case 5](Common-Use-Cases#user-content-use-case-5-opengraph-from-a-cloud-asset-inventory-export-file).
-
-BloodHound CE installation/quickstart:
-https://bloodhound.specterops.io/get-started/quickstart/community-edition-quickstart
+Scoped queries, combo paths, and sample output: [OpenGraph Overview — Text-Based Path Analysis](OpenGraph-Overview-and-Usage#user-content-text-based-path-analysis-no-bloodhound-ui).
 
 ## Where To Go Next
 
-- Auth mode details and startup syntax:
-  [Authentication Reference](Authentication-Reference)
-- Workspace commands (credential/project/config/data menus):
-  [Workspace Instructions](Workspace-Instructions)
-- Module flags, categories, and orchestrator flows:
-  [CLI Module Reference](CLI-Module-Reference)
-- Goal-driven operator workflows:
-  [Common Use Cases](Common-Use-Cases)
-- Artifact/content collection patterns with `--download`:
-  [Downloads to Disk](Downloads-to-Disk)
-- SQL querying, export formats, and safe wipe operations:
-  [Data View/Export](Data-View-Export)
-- End-to-end IAM processing workflow from enumeration to analysis:
-  [IAM Enumeration and Analysis Workflow](IAM-Enumeration-and-Analysis-Workflow)
-- OpenGraph generation behavior and operational run patterns:
-  [OpenGraph Overview and Usage](OpenGraph-Overview-and-Usage)
-- Custom single-permission and multi-permission edge authoring:
-  [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
-- Developer extension path for writing/updating modules:
-  [Module Development Guide](Module-Development-Guide)
+**Core:** [Authentication Reference](Authentication-Reference) · [Workspace Instructions](Workspace-Instructions) · [CLI Module Reference](CLI-Module-Reference) · [Common Use Cases](Common-Use-Cases)
+
+**Data:** [Downloads to Disk](Downloads-to-Disk) · [Data View/Export](Data-View-Export)
+
+**IAM & OpenGraph:** [IAM Enumeration and Analysis Workflow](IAM-Enumeration-and-Analysis-Workflow) · [OpenGraph Overview and Usage](OpenGraph-Overview-and-Usage) · [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
+
+**Contributing:** [Module Development Guide](Module-Development-Guide)

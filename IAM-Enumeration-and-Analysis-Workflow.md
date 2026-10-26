@@ -1,71 +1,57 @@
 # IAM Enumeration and Analysis Workflow
 
-This is the recommended path if your goal is permission mapping and escalation-path analysis.
+The path to take when your goal is **permission mapping and escalation-path analysis**: enumerate → process → review → graph. Five steps, each led by the command to run.
 
-> **Prerequisite:** launch gcpwn, create/select a workspace, and load a credential first —
-> see [Getting Started](Getting-Started) and [Authentication Reference](Authentication-Reference).
-> The commands below are typed at the gcpwn interactive prompt.
+> **Prerequisite:** launch gcpwn, create/select a workspace, and load a credential first (see [Getting Started](Getting-Started)). Commands below are typed at the `gcpwn>` prompt.
 
 ## Step 1: Enumerate resources and policy bindings
 
-Start by pulling the resource hierarchy and every policy binding into the local cache.
+Pull the resource hierarchy and every IAM policy binding (who has which role on what) into the local cache:
 
 ```bash
 modules run enum_gcp --iam
 modules run enum_gcp_policy_bindings --ensure-tree
 ```
 
-If you need to constrain deep Resource Manager checks to specific IDs while retaining broad discovery:
+**Narrow to specific IDs** (keeps broad discovery, but service modules only act on the allowlist):
 
 ```bash
 modules run enum_gcp --modules resource-manager --iam --get --project-allowlist-file projects.txt --folder-allowlist FOLDER_ID --org-allowlist-file org_ids.txt
 ```
 
-With allowlists present: `enum_gcp` still performs broad Resource Manager discovery; only service modules narrow to the effective allowlist scope. `enum_gcp_policy_bindings` still runs once at the end of the `enum_gcp` loop and reads all cached workspace resources — if you previously enumerated outside the allowlist, those rows can still appear unless you reset the cache first.
-
-`enum_gcp_policy_bindings` supports service scoping:
+**Scope the bindings run to specific services:**
 
 ```bash
 modules run enum_gcp_policy_bindings --resource-manager --storage --compute --secrets
 ```
 
+> Allowlists narrow service modules only — `enum_gcp` still discovers the full Resource Manager hierarchy, and `enum_gcp_policy_bindings` reads **all** cached resources. If you enumerated outside the allowlist earlier, reset the cache first or those rows still appear.
+
 ### IAM Deny Policies
 
-`enum_gcp_policy_bindings` collects more than allow grants. Alongside the allow policies it
-reads via `getIamPolicy`, it also enumerates **IAM deny policies** — a separate
-`iam.googleapis.com` **v2** Policies API that can **revoke** permissions an allow grant
-would otherwise give. For every cached organization / folder / project node it lists the
-attached deny policies and fetches each one's rules: the denied principals, the denied
-permissions, any exception principals, and the denial condition. Those rows cache into the
-**`iam_deny_policies`** table, and the `iam.denypolicies.list` / `iam.denypolicies.get`
-permissions are recorded as evidence per scope. It's best-effort: if the IAM API is disabled
-or you lack the permission, deny enumeration is skipped without affecting the allow-policy
-pass (a run prints `[*] IAM deny policies cached: N`).
+Deny policies can **revoke** a permission that an allow grant would otherwise give. You don't run anything extra — `enum_gcp_policy_bindings` collects them automatically into the `iam_deny_policies` table (a run prints `[*] IAM deny policies cached: N`). Inspect them with `data`:
 
 ```bash
-# deny policies land automatically with the bindings run — inspect them via `data`:
 data sql --db service "SELECT scope_type, scope_name, policy_id, denied_principals, denied_permissions FROM iam_deny_policies;"
 ```
 
-> Deny policies **inherit downward**: a policy attached to an org or folder applies to
-> every descendant folder / project / resource (like allow-policy inheritance). GCPwn
-> currently *enumerates and stores* them; folding their effect into the OpenGraph
-> effective-access model (subtracting denied permissions down the hierarchy) is planned
-> but not yet wired into the graph.
+<details>
+<summary>What's collected, and current limits</summary>
+
+For every cached org / folder / project node, GCPwn lists attached deny policies (the separate `iam.googleapis.com` **v2** Policies API) and fetches each one's rules: denied principals, denied permissions, exception principals, and the denial condition. The `iam.denypolicies.list` / `iam.denypolicies.get` permissions are recorded as evidence per scope. Best‑effort: if the IAM API is disabled or you lack the permission, deny enumeration is skipped without affecting the allow‑policy pass.
+
+Deny policies **inherit downward** (a policy on an org/folder applies to every descendant). GCPwn *enumerates and stores* them today; subtracting their effect in the OpenGraph effective‑access model is planned but not yet wired into the graph.
+</details>
 
 ### Fallback: Cloud Asset Inventory
 
-If direct per-service IAM enumeration is denied but you hold `cloudasset.*`, a single
-Cloud Asset Inventory scan can populate the same IAM tables (`iam_allow_policies`,
-hierarchy, service accounts/keys/roles, compute instances, WIF) in one call:
+No per-service IAM access but you hold `cloudasset.*`? One scan populates the same IAM tables (allow policies, hierarchy, service accounts/keys/roles, compute instances, WIF):
 
 ```bash
-modules run enum_asset_inventory --scope organizations/ORG_ID
+modules run enum_asset_inventory --scope organizations/ORG_NUMBER
 ```
 
-`--scope` accepts `projects/<id>`, `folders/<id>`, or `organizations/<id>` (defaults to the
-current project). Inside `enum_gcp` this is opt-in — add `--modules asset-inventory` (aliases `cai`/`asset`) to run it in
-addition to everything else.
+`--scope` accepts `projects/<id>`, `folders/<id>`, or `organizations/<id>` (defaults to the current project). To fold it into a full `enum_gcp` run, add `--modules asset-inventory` (aliases `cai` / `asset`).
 
 ## Step 2: Process IAM bindings into principal-centric summaries
 

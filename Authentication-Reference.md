@@ -97,6 +97,8 @@ You can also select an existing credential by name/index, or press Enter to cont
 
 ## After Startup
 
+Once you're at the `gcpwn>` prompt, these commands manage the credentials in your workspace:
+
 - `creds list`
 - `creds swap [<credname>]`
 - `creds info [<credname>] [--csv]`
@@ -147,47 +149,48 @@ Long enumeration runs can be resumed if they get interrupted. The big enumerator
 
 ## Tokeninfo Quick Note
 
-Use tokeninfo when you have a token but aren't sure whose it is. Both user and service-account access tokens exist, and the token string by itself does not clearly identify the principal behind it — it's opaque, so you can't base64-decode it like a JWT.
+Got a token but don't know whose it is? Ask Google's `/tokeninfo` endpoint — it returns the email and scopes behind an access token.
 
-The `--tokeninfo` flag and the `creds tokeninfo` command both call Google’s `/tokeninfo` endpoint, which returns token metadata such as the email and scopes for a given access token. That enriches your session data, tells you who a token belongs to when you lack that context, and maps the current credential to the correct IAM identity during enumeration.
+```bash
+# while adding a credential:
+oauth2 CRED_NAME --token ya29.a0AfH6SM... --tokeninfo
+# ...or anytime in-workspace:
+creds tokeninfo CRED_NAME
+```
 
+Why you need it: an access token is opaque — unlike a JWT you can't just decode it — and user and service-account tokens look alike, so the string alone doesn't tell you the principal behind it. Tokeninfo maps the credential to the right IAM identity for enumeration.
 
-**Tokeninfo Endpoint**
+<details>
+<summary>Raw endpoint and Google docs</summary>
 
 ```text
 https://oauth2.googleapis.com/tokeninfo?access_token=<ACCESS_TOKEN>
 ```
 
-**GCPwn examples**
-
-```bash
-# When adding creds
-oauth2 redteam-token --token ya29.a0AfH6SM... --tokeninfo
-```
-
-```bash
-# While in workspace
-creds tokeninfo redteam-token
-```
-
-**References**
 - https://docs.cloud.google.com/docs/authentication/token-types#user-access-tokens
 - https://docs.cloud.google.com/docs/authentication/token-types#sa-access-tokens
+
+</details>
 
 ## Application Default Credentials (ADC)
 
 ### ADC Overview
 
-Application Default Credentials (ADC) is **not** a single credential. It is Google’s credential discovery mechanism used by SDK-backed tooling to automatically locate usable auth material.
+Use ADC when you want gcpwn to act as your own `gcloud` login:
 
-In GCPwn, this maps to `google.auth.default()` behavior. The library resolves the active credential source for you (local user ADC, service account material, workload identity config, or metadata-attached identity).
+```bash
+# in your OS shell — opens a browser:
+gcloud auth application-default login
+# then, at the gcpwn> prompt:
+adc CRED_NAME
+```
 
-The common ADC lookup order in operator workflows is as follows. We focus on case 2 below, so if `GOOGLE_APPLICATION_CREDENTIALS` is interfering, unset it:
+**What ADC is:** Application Default Credentials is Google's way of *auto-finding* your local login — a discovery mechanism, not one specific credential. gcpwn calls `google.auth.default()`, which checks, in order:
 
-1. `GOOGLE_APPLICATION_CREDENTIALS` environment variable
-2. Local ADC file from `gcloud auth application-default login`
+1. the `GOOGLE_APPLICATION_CREDENTIALS` environment variable (unset it if it interferes), then
+2. your local ADC file from `gcloud auth application-default login`.
 
-If you are operating interactively, "ADC" usually maps to user-backed OAuth credentials (i.e. browser-based user OAuth login) which is what we will consider here.
+Interactively, ADC usually resolves to your browser-based user login — the case covered here.
 
 ### ADC TLDR Setup
 
@@ -265,11 +268,14 @@ This reloads the ADC file from disk and exchanges the refresh token for a fresh 
 
 ### OAuth2 Overview
 
-OAuth2 tokens can come from multiple sources in GCP for **both** users and service accounts. They typically look like `ya29...`. These might be from a local `user:<email>` on the system or a `serviceAccount:<email>` attached to something like a compute instance for example (classic SSRF).
+Load a raw access token (looks like `ya29.…`) that you harvested — from an SSRF, a compute metadata endpoint, or a local gcloud cache:
 
-If you recover a standalone OAuth2 token, you can load it directly into GCPwn and begin making API calls immediately.
+```bash
+# at the gcpwn> prompt:
+oauth2 CRED_NAME --token ya29.a0AfH6SM...
+```
 
-Important caveat: a standalone access token is short-lived and cannot be auto-refreshed by itself unless you also have refresh material. Review the instructions to refresh the `<credname>` at the end of this section.
+Works for **both** user and service-account tokens. One catch: a bare token is short-lived and can't refresh itself — when it expires, load a fresh one with `creds replace` (see the deep dive below).
 
 ### OAuth2 TLDR Setup
 
@@ -422,7 +428,14 @@ creds replace redteam-token --type oauth2 --token ya29.NEWTOKEN... --assume
 
 ### Service Account Key Overview
 
-Service accounts are included in IAM bindings throughout GCP environments. Users can generate long-lasting static JSON API keys for service accounts which can then be used in various tools/SDKs to make API calls as the service account. 
+Load a service-account JSON key file (long-lived, generated from IAM → Service Accounts → Keys):
+
+```bash
+# at the gcpwn> prompt:
+service-acc-key CRED_NAME --service-file /tmp/app-sa.json
+```
+
+A service account is a non-human GCP identity that shows up in IAM bindings everywhere; its JSON key lets you make API calls as that identity until the key is rotated.
 
 ### Service Account Key TLDR Setup
 

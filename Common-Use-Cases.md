@@ -1,6 +1,6 @@
 # Common Use Cases
 
-This page focuses on the two core workflows most operators use, plus OpenGraph workflows and a couple of targeted recon use cases at the end.
+Copy-paste recipes for the things people do most: enumerate a project, run without the interactive shell, brute-force permissions, and turn the results into attack paths. Pick the use case that matches your goal and run the commands top to bottom.
 
 ## Table of Contents
 
@@ -28,7 +28,12 @@ projects add PROJECT_ID
 projects set PROJECT_ID
 ```
 
-From here the rest is the normal flow: **enumerate** what it can reach with `modules run enum_gcp --iam` ([Use Case 1](#user-content-use-case-1-enumerate-everything-path)), or run the exhaustive permission brute-force in [Use Case 3](#user-content-use-case-3-brute-force-permissions-path); **review** what it holds with `creds info --csv`; then **map escalation paths** by building the graph and querying it in [Use Case 4](#user-content-use-case-4-opengraph-pathing-at-the-end).
+That is the whole loop: **load → enumerate → review → map paths.** Next:
+
+- **Enumerate it:** `modules run enum_gcp --iam` — see [Use Case 1](#user-content-use-case-1-enumerate-everything-path).
+- **Review what it holds:** `creds info --csv`.
+- **Test every permission (slow, exhaustive):** [Use Case 3](#user-content-use-case-3-brute-force-permissions-path).
+- **Map escalation paths:** build the graph and query it — [Use Case 4](#user-content-use-case-4-opengraph-pathing-at-the-end).
 
 ## Use Case 1: Enumerate Everything Path
 
@@ -63,16 +68,27 @@ modules run enum_gcp --iam --dont-modules storage,gke
 modules run enum_gcp --iam --download
 ```
 
-You can control what `--download` collects. On its own it takes an optional token such as
-`metadata`, `buckets`, or `cloudrun_revision_env`. `--dont-download <tokens>` skips the types you
-don't want, and `--download-timeout <sec>` caps the time spent per unit. The
-[Downloads to Disk](Downloads-to-Disk#user-content-download-token-categories) page has the full token
-matrix, and [Getting Started](Getting-Started#user-content-first-interactive-session) shows the
-equivalent download permutations for `enum_all`.
+You can narrow what `--download` collects (a "token" is just a category name like `buckets` or `metadata`):
 
-Google Drive content is a separate opt-in. `--download-google-drive` runs
-`enum_drive --all-users --download` in the Workspace phase, which needs `enum_all` plus Workspace
-admin creds or domain-wide delegation.
+```bash
+# Only grab certain categories (comma-separated)
+modules run enum_gcp --iam --download buckets,secrets
+
+# Grab everything EXCEPT a few categories
+modules run enum_gcp --iam --download --dont-download secrets
+
+# Cap the time spent on each download so one giant bucket can't stall the run (seconds)
+modules run enum_gcp --iam --download --download-timeout 60
+```
+
+Full category list: [Downloads to Disk → Download Token Categories](Downloads-to-Disk#user-content-download-token-categories).
+
+Google Drive content is a separate opt-in (GCP download tokens never pull it):
+
+```bash
+# Needs enum_all + Workspace admin creds or domain-wide delegation
+modules run enum_all --download-google-drive
+```
 
 4. Review what was collected:
 
@@ -94,7 +110,7 @@ modules run process_gcp_iam_bindings --txt
 
 ## Use Case 2: Non-Interactive (No REPL) Run
 
-Use this when you want to script or automate GCPwn module runs — for example, from a shell script, CI job, or chained pipeline — without dropping into the interactive REPL each time.
+Use this to script or automate GCPwn runs — from a shell script, CI job, or pipeline — without dropping into the interactive shell (the `gcpwn>` REPL) each time.
 
 > **Two-phase model:** Workspace and credential setup must be done interactively once (Phase 1). After that, any number of module runs can be scripted non-interactively (Phase 2). GCPwn has no CLI flags to create workspaces or add credentials outside the REPL.
 
@@ -196,9 +212,20 @@ See [Authentication Reference — Non-Interactive Runs](Authentication-Reference
 
 ## Use Case 3: Brute Force Permissions Path
 
-Use this when module-level checks are not enough and you want to test a much larger permission set directly.
+Use this when a normal `--iam` run isn't enough and you want to test the full permission catalog — every permission GCP defines, not just the ones each module cares about.
 
-> **Tip — what this is doing:** `testIamPermissions` is a GCP API that answers *"which of these permissions does my current credential have on this resource?"* — you hand it a list and it returns the subset you actually hold, **without** needing read access to the IAM policy (`getIamPolicy`). A normal `--iam` run only tests each module's small, relevant permission set. `--all-permissions` instead tests the **entire** permission catalog, which represents a lot of permissions for projects/folders/orgs, sent in **batches of 100** (the API's per-call cap) and rate-limited — which is why it is exhaustive but slow.
+```bash
+# The headline command: brute-force ~12,000 permissions at the project level
+modules run enum_resources --iam --all-permissions --projects
+```
+
+This is exhaustive but slow (20-30 min per project). Steps below show the full flow and how to scope it.
+
+<details>
+<summary>Why it's slow (and what <code>--all-permissions</code> actually does)</summary>
+
+`--all-permissions` calls GCP's `testIamPermissions` API — you hand it a list of permissions and it returns the subset your credential actually holds, **without** needing read access to the IAM policy. A normal `--iam` run only tests each module's small, relevant set. `--all-permissions` tests the **entire** catalog, sent in **batches of 100** (the API's per-call cap) and rate-limited — hence exhaustive but slow.
+</details>
 
 1. Run baseline discovery first:
 
@@ -226,7 +253,7 @@ modules run enum_resources --iam --all-permissions --organizations
 modules run enum_all --iam --all-permissions
 ```
 
-> Scoping to `--projects` keeps the brute-force from also walking the folder/org levels (see the tip at the top of this section for why it is slow).
+> Scoping to `--projects` keeps the brute-force from also walking the folder/org levels (expand the box above for why it is slow).
 
 3. Review newly confirmed permissions:
 
@@ -243,7 +270,7 @@ modules run process_gcp_iam_bindings --csv --txt
 
 ## Use Case 4: OpenGraph Pathing at the End
 
-After Use Cases 1, 2, or 3, generate OpenGraph output for BloodHound CE path analysis.
+After Use Cases 1, 2, or 3, turn your collected data into an attack-path graph. "OpenGraph" is the JSON format that BloodHound CE (a free graph tool for mapping attack paths) imports.
 
 1. Ensure IAM bindings are present (Note this already would have been called as part of `enum_gcp`):
 
@@ -257,16 +284,14 @@ modules run enum_gcp_policy_bindings --ensure-tree
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-By default, a bare `process_og_gcpwn_data` builds a high-signal privilege-escalation graph. It keeps
-the escalation-relevant edges — service-account impersonation, IAM modification, and
-code-execution-as-SA — collapses the broad `ROLE_OWNER`/`ROLE_EDITOR` grants, and adds
-`CAN_READ_SECRET_DATA`. Everything else is opt-in through knobs like `--edge-categories`,
-`--include-resource-iam`, and `--include-all`.
+By default this builds a high-signal privilege-escalation graph: it keeps the edges that matter for escalation (impersonating a service account, modifying IAM, running code as a service account), collapses the broad owner/editor grants, and adds "who can read secret values." Want more than the defaults? Opt in with knobs:
 
-For the full flag table and what each knob changes, see
-[OpenGraph Overview → TLDR: What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
-The [Default Priv-Escalation Mode page](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior)
-covers the default behavior in detail.
+```bash
+# Include everything, including the broad/noisy edges hidden by default
+modules run process_og_gcpwn_data --expand-inherited --include-all --out Bloodhound_Output
+```
+
+What each knob changes: [OpenGraph Overview → What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip). Full default set: [Default Priv-Escalation Mode](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
 
 Optional (first-time BloodHound node styling): push custom node attributes to your BloodHound instance. You can get the `BLOODHOUND_BEARER_TOKEN` from a logged-in BloodHound session — grab the bearer token from the `Authorization` header of any BloodHound HTTP request, visible in your browser's network tab.
 
@@ -308,11 +333,7 @@ The [Process Module Reference](Process-Module-Reference#user-content-process_og_
 
 ## Use Case 5: OpenGraph from a Cloud Asset Inventory Export File
 
-Use this when you have (or can produce) a Cloud Asset Inventory export and want a
-BloodHound graph WITHOUT running GCPwn enumeration first. No prior enumeration
-and no SQLite data are needed. `process_og_gcpwn_data --cai-file` maps the CAI
-asset types onto the same tables the OpenGraph pipeline reads, then runs the
-unchanged pipeline over them.
+Use this to build a BloodHound graph from a Cloud Asset Inventory export (CAI = a GCP-generated dump of your resources and IAM policies) WITHOUT running GCPwn enumeration first. No prior enumeration and no stored data needed — `--cai-file` reads the export directly.
 
 1. Export assets with `gcloud` (RESOURCE for the resource tree, IAM_POLICY for
    bindings) and gather the export file(s) locally:

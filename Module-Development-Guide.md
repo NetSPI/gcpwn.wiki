@@ -1,10 +1,24 @@
 # Module Development Guide
 
-This guide walks through adding a new module, using the current package layout and helper APIs.
+How to add a new module. A standard enumerator is **two small files + three registry edits** — you rarely write API plumbing by hand.
+
+## The short version
+
+To add a new GCP service enumerator (e.g. `enum_cloudscheduler`):
+
+1. **Write the resource class** — a `GcpListResource` subclass in `gcpwn/modules/gcp/<service>/utilities/helpers.py` (declares table/columns/permissions + a couple of SDK hooks).
+2. **Write the thin module** — `enum_<svc>.py` that declares `Component`s and calls `run_components`.
+3. **Register in 3 places** — `module_mappings.json`, `database_info.json`, and (if it runs under `enum_all`) `enum_all.py`.
+4. **Add tests** and run them:
+   ```bash
+   python -m pytest -q -ra tests/unit tests/module_contracts
+   ```
+
+Copy **`gcp/cloudscheduler`** as your template — everything below explains the pieces. Run the test suite after every step.
 
 ## Codebase Layout for Modules
 
-`gcpwn/modules/` is split into four top-level areas:
+Where things live. `gcpwn/modules/` is split into four top-level areas:
 
 - `gcpwn/modules/gcp/<service>/...` — the GCP service modules (one dir per
   service: `cloudscheduler`, `cloudworkflows`, `spanner`, `alloydb`,
@@ -246,15 +260,22 @@ string, not a registered argparse flag:
      **only** when its `--modules` token is passed. Cloud Asset Inventory is the
      example: bare `enum_all` skips it, `enum_all --modules asset-inventory` runs
      everything **plus** it (additive).
-2. **`_PARALLEL_SERVICES`** — add `("cloud_scheduler", "--cloud-scheduler")`
-   (the gate-key attr → its canonical flag name). This is now the **single source of
-   truth**: the sequential parser's `set_defaults`, `_ALL_GATE_KEYS`, the derived
-   `every_flag_missing`, the `--modules` token map, and the parallel orchestrator all
-   read from it. You do **not** add a `parser.add_argument` or edit a hand-maintained
-   `every_flag_missing` list anymore — a service added here runs under a bare
-   `enum_all` and is selectable as `--modules cloud-scheduler` automatically.
-   (Set `opt_in=True` on its `ServiceSpec` to keep it OUT of the bare-run sweep, like
-   Cloud Asset Inventory.)
+2. **`_PARALLEL_SERVICES`** — add the gate-key → canonical flag name:
+   ```python
+   ("cloud_scheduler", "--cloud-scheduler"),
+   ```
+   That's it — the service now runs under a bare `enum_all` and is selectable as
+   `--modules cloud-scheduler` automatically. Set `opt_in=True` on its `ServiceSpec`
+   to keep it out of the bare-run sweep (like Cloud Asset Inventory).
+
+   <details>
+   <summary>Why one line is enough</summary>
+
+   `_PARALLEL_SERVICES` is the **single source of truth**: the sequential parser's
+   `set_defaults`, `_ALL_GATE_KEYS`, the derived `every_flag_missing`, the `--modules`
+   token map, and the parallel orchestrator all read from it. You no longer add a
+   `parser.add_argument` or edit a hand-maintained `every_flag_missing` list.
+   </details>
 3. **(Optional) `_MODULE_TOKEN_ALIASES`** — add a friendly short token
    (e.g. `"scheduler": "cloud_scheduler"`) if the full `cloud-scheduler` name is clunky.
 

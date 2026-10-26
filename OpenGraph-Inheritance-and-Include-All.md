@@ -1,86 +1,59 @@
 # OpenGraph - Inheritance & Include-All
 
-This page covers the two flags that most change OpenGraph size and shape:
+Two flags change the size and shape of your graph the most. Both are **off by default**:
 
-- `--expand-inherited`
-- `--include-all`
+```bash
+# See escalations that only appear once org/folder grants flow down to projects
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 
-## TLDR
+# Keep the lower-signal, non-escalation IAM edges too
+modules run process_og_gcpwn_data --include-all --reset --out Bloodhound_Output
 
-Both flags are **off by default** — a bare run builds the high-signal
-privilege-escalation graph (see
-[Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior)).
+# Both at once — maximum coverage, maximum noise
+modules run process_og_gcpwn_data --expand-inherited --include-all --reset --out Bloodhound_Output
+```
 
-| Flag | Default | What It Does |
-| --- | --- | --- |
-| `--expand-inherited` | Off | Fans org/folder bindings **down** to every descendant folder/project so inherited grants draw real edges at descendants. Each descendant gets its **own** binding node with a `#src:<source>` provenance suffix. |
-| `--include-all` | Off | Keeps generic (non-escalation) IAM binding edges and the `include_all_only` rules (currently just `CAN_CREATE_SA_OIDC_TOKEN`). Does **not** by itself reveal resource-only setIamPolicy edges — use `--include-resource-iam` for those. |
+A bare run (no flags) builds the high-signal privilege-escalation graph — see [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
 
-The other graph-shaping knobs (`--edge-categories`, `--include-resource-iam`,
-`--cond-eval`, `--deny-policies`, `--low-memory`, `--exclude-service-agents`) are
-documented in the canonical flag table,
-[TLDR: What's in the Graph (and Which Knob to Flip)](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
+| Flag | What it does |
+| --- | --- |
+| `--expand-inherited` | Pushes org/folder grants **down** to every folder/project under them, so an inherited grant draws real edges where it actually applies. Each descendant gets its own binding node with a `#src:<source>` tag. |
+| `--include-all` | Keeps generic (non-escalation) IAM binding edges, plus the `include_all_only` rules (currently just `CAN_CREATE_SA_OIDC_TOKEN`). Does **not** reveal resource-only setIamPolicy edges — use `--include-resource-iam` for those. |
+
+The other graph-shaping flags (`--edge-categories`, `--include-resource-iam`, `--cond-eval`, `--deny-policies`, `--low-memory`, `--exclude-service-agents`) live in the canonical table: [What's in the Graph (and Which Knob to Flip)](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
 
 ## `--expand-inherited`
-
-Use this when you want inheritance-aware pathing. For example, if a binding is
-attached at the organization level, you might not see the privilege escalation in
-the graph if you don't factor in inheritance. `--expand-inherited` makes sure
-that the organization binding propagates downwards to the projects, which in turn
-can register privilege-escalation edges as they fall within an expected scope.
-
-How it behaves:
-
-- **With** `--expand-inherited`: each ancestor (org/folder) binding is fanned out
-  to every descendant scope. Each descendant gets its **own** binding node with a
-  provenance suffix `@<scope>#src:<source>` on the binding id, and that node
-  carries its **own** dangerous edges. Folder bindings inherit **only downward**
-  (to child folders/projects), never up or sideways.
-- **Without** it (default): an ancestor binding stays attached to the ancestor
-  only. There is no `#src:` suffix and descendants are not materialized for that
-  binding, so escalations that only become visible after fan-out won't appear.
-
-A binding that is **both inherited and conditioned** carries **both** suffixes,
-source first then condition (see
-[OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)):
-
-```
-iambinding:roles/owner@project:PROJECT_ID#src:<source-scope>#cond:<hash>
-```
 
 ```bash
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-Typical use cases:
+Use it for inheritance-aware pathing. A grant attached at the org level often enables an escalation down at a project — but you won't see that edge unless the grant is pushed down to the project first. This flag does that push.
 
-- parent-scope IAM binding blast-radius validation
-- hierarchy-aware escalation review
+- **With it:** each org/folder grant is copied to every descendant scope. Each copy is its own binding node, tagged `@<scope>#src:<source>`, carrying its own dangerous edges. Folder grants flow **only downward** (to child folders/projects), never up or sideways.
+- **Without it (default):** an ancestor grant stays on the ancestor. No `#src:` tag, descendants aren't materialized, and escalations that only appear after fan-out stay hidden.
+
+Good for: parent-scope blast-radius checks, hierarchy-aware escalation review.
+
+A binding that is **both inherited and conditioned** carries **both** suffixes — source first, then condition (see [IAM Conditionals](OpenGraph-IAM-Conditionals)):
+
+```
+iambinding:roles/owner@project:PROJECT_ID#src:<source-scope>#cond:<hash>
+```
 
 ## `--include-all`
-
-By default the pipeline **keeps** the dangerous rule edges but **trims** the
-generic, non-escalation IAM binding edges. (Owner and editor grants also collapse
-into a single `ROLE_OWNER` / `ROLE_EDITOR` edge — see
-[Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges).)
-Use `--include-all` when you want broader IAM relationship coverage. It keeps
-those generic binding edges too, so you can see all bindings attached to
-`user:alice@example.com` even where the binding does not lead to privilege
-escalation. It also surfaces the `include_all_only` rules (currently just
-`CAN_CREATE_SA_OIDC_TOKEN`).
-
-`--include-all` does **not** by itself reveal the resource-only setIamPolicy
-edges (bucket/compute/KMS/Cloud Run) — those stay hidden until you pass
-`--include-resource-iam`.
 
 ```bash
 modules run process_og_gcpwn_data --include-all --reset --out Bloodhound_Output
 ```
 
-Typical use cases:
+By default the graph keeps the dangerous (escalation) edges but drops the generic IAM binding edges that don't lead anywhere interesting. (Owner/editor grants also collapse into one `ROLE_OWNER` / `ROLE_EDITOR` edge — see [Collapsed role edges](OpenGraph-Node-Edge-Tables#user-content-collapsed-role-edges).)
 
-- engineering/debug validation
-- custom research where you want lower-signal paths preserved
+`--include-all` keeps those generic edges too, so you can see **every** binding on a principal — e.g. all grants on `user:alice@example.com`, not just the escalation-relevant ones. It also surfaces the `include_all_only` rules (currently just `CAN_CREATE_SA_OIDC_TOKEN`).
+
+It does **not** reveal resource-only setIamPolicy edges (bucket / compute / KMS / Cloud Run) — pass `--include-resource-iam` for those.
+
+Good for: engineering/debug validation, custom research where you want the low-signal paths kept.
 
 ## Combined Mode
 
@@ -88,15 +61,10 @@ Typical use cases:
 modules run process_og_gcpwn_data --expand-inherited --include-all --reset --out Bloodhound_Output
 ```
 
-This is maximum coverage and maximum noise.
+Maximum coverage, maximum noise.
 
 ## Practical Guidance
 
-1. Start with default mode for fast triage and `--expand-inherited` to get the best results.
-2. Add `--include-all` only when you explicitly need exhaustive graph relationships.
-3. Add `--cond-eval` to apply IAM-condition scoping. It narrows conditioned grants
-   to the resources matching recognized `resource.name` / `resource.type` predicates,
-   and stays conservative — it never drops a half-understood condition. Conditioned
-   bindings carry a `#cond:<hash>` suffix regardless of the flag; what `--cond-eval`
-   changes is *which resources* those grants reach. See
-   [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals).
+1. Start with a bare run for fast triage, then add `--expand-inherited` for the best results.
+2. Add `--include-all` only when you need exhaustive relationships.
+3. Add `--cond-eval` to scope conditioned grants to the resources they actually allow — see [IAM Conditionals](OpenGraph-IAM-Conditionals). (Conditioned bindings get a `#cond:<hash>` tag no matter what; the flag only changes *which resources* they reach.)

@@ -1,19 +1,34 @@
 # Data View/Export
 
-Use this page for SQL queries, export commands, and wipe operations against local workspace data.
+Enumeration saves everything it finds into a local database. This page shows how to **query** it (SQL), **export** it to files, and **wipe** it.
 
-> These are **gcpwn REPL** commands (typed at the interactive prompt after launching
-> `python -m gcpwn`), and they read data already collected by enumeration. Run
-> `enum_all`/`enum_gcp` first (see [Getting Started](Getting-Started)) — against an empty
-> workspace these queries return nothing.
+```bash
+data sql --db service "SELECT * FROM iam_allow_policies LIMIT 25"   # read what you collected
+data export excel                                                  # dump every table to a spreadsheet
+```
+
+> These are commands you type at the interactive `gcpwn>` prompt (after launching `python -m gcpwn`). They read data already collected — so run `enum_all` / `enum_gcp` first (see [Getting Started](Getting-Started)), or an empty workspace returns nothing.
 
 ## Query Data (SQL)
 
-Query the collected data directly with `data sql`. Point `--db` at the database you want, then pass an ordinary SQL statement:
+`data sql` runs an ordinary SQL query against your local collected data. Point `--db` at the database (`service` for resources/IAM, `metadata` for workspace/credential bookkeeping), then pass the statement:
 
 ```bash
 data sql --db service "SELECT * FROM iam_allow_policies LIMIT 25"
 data sql --db metadata "SELECT * FROM workspaces"
+```
+
+A few queries worth starting with:
+
+```bash
+# which members hold which permissions (materialized after an IAM enumeration)
+data sql --db service "SELECT * FROM member_permissions_summary LIMIT 20"
+
+# every bucket discovered, with its location and class
+data sql --db service "SELECT name, location, storage_class FROM cloudstorage_buckets"
+
+# every service account discovered
+data sql --db service "SELECT email, display_name FROM iam_service_accounts"
 ```
 
 ### Tables added by newer service modules
@@ -47,12 +62,12 @@ Inventory scan **upserts into the shared tables** other modules already use
 
 ## Export Data
 
-Export the collected tables to a file. Four formats are supported:
+Dump the collected tables to a file. Four formats:
 
-- `csv`
-- `json`
-- `excel`
-- `treeimage`
+- `csv` — one CSV per table
+- `json` — all tables in one JSON blob
+- `excel` — one spreadsheet, one tab per table
+- `treeimage` — an SVG picture of the resource hierarchy (org → folders → projects)
 
 Examples:
 

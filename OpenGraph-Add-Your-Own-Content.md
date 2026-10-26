@@ -1,6 +1,15 @@
 # OpenGraph - Add Your Own Content
 
-Use this page to add custom privilege-escalation or resource-access rules to GCPwn's OpenGraph pipeline.
+Teach GCPwn a new attack path: add a rule to one JSON file, make sure its permissions are mapped, then rebuild the graph.
+
+```bash
+# 1. Edit gcpwn/mappings/og_defined_edges.json   (add your rule — see below)
+# 2. Make sure every permission it uses is in og_permission_to_roles_map.json
+# 3. Rebuild and re-import into BloodHound
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
+```
+
+The rest of this page shows what to put in step 1.
 
 ## Table of Contents
 
@@ -14,23 +23,25 @@ Use this page to add custom privilege-escalation or resource-access rules to GCP
 
 ## Files You Edit
 
+Two files, both under `gcpwn/mappings/`:
+
 | File | Purpose |
 | --- | --- |
-| `gcpwn/mappings/og_defined_edges.json` | Rule definitions (add rules under a **category → subcategory** key) |
-| `gcpwn/mappings/og_permission_to_roles_map.json` | Permission-to-role map — must include every permission your rules use |
+| `og_defined_edges.json` | Your rule definitions (added under a **category → subcategory** key) |
+| `og_permission_to_roles_map.json` | Permission-to-role map — must list every permission your rule uses |
 
-If a required permission is missing from `og_permission_to_roles_map.json`, the rule is silently skipped.
+If a permission your rule needs is missing from `og_permission_to_roles_map.json`, the rule is **silently skipped**.
 
 ## Rule File Format
 
-`og_defined_edges.json` is schema version 5 (`_schema.version` is `"5"`; v5 added the `default_include` and `sa_token_theft_without_actas` rule fields). It has a `_schema` key (documentation only) plus category keys. **Each category uses a three-level structure: `category → subcategory → rule_name`.** The subcategory groups rules by the GCP service they target (e.g. `iam`, `compute`, `gke`).
+Rules live three levels deep: **`category → subcategory → rule_name`**. The subcategory groups rules by the GCP service they target (`iam`, `compute`, `gke`, …).
 
 ```json
 {
   "_schema": { ... },
   "priv_escalation": {
     "iam": { "CAN_IMPERSONATE_SA": { ... }, "CAN_CREATE_SA_ACCESS_TOKEN": { ... } },
-    "compute": { "RESET_COMPUTE_STARTUP_SA": { ... }, ... },
+    "compute": { "RESET_COMPUTE_STARTUP_SA": { ... } },
     "YOUR_SUBCATEGORY": { "YOUR_RULE_NAME": { ... } }
   },
   "sensitive_resource_access": {
@@ -42,42 +53,40 @@ If a required permission is missing from `og_permission_to_roles_map.json`, the 
 }
 ```
 
-> **Convention:** add rules under a subcategory object grouped by target service (`iam`, `compute`, `gke`, …), matching how the existing file is organized. The loader also accepts a rule placed directly under the category key (flat layout) — it flattens both layouts transparently — but the service-grouped form keeps the file readable, so prefer it.
+Put your rule under the category that fits:
 
-Add your rules under `priv_escalation` (SA identity assumption, IAM modification, code-execution paths) or `sensitive_resource_access` (data-read paths such as secrets). Only `priv_escalation` — plus the single `default_include` rule `CAN_READ_SECRET_DATA` — loads by default; everything else in `sensitive_resource_access` and all of `storage_read_access` is opt-in via `--edge-categories` (see [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior)).
+- **`priv_escalation`** — SA impersonation, IAM changes, code-execution paths.
+- **`sensitive_resource_access`** — data-read paths like reading secrets.
 
-There are two rule shapes: **single-permission** and **combo**.
+Only `priv_escalation` (plus the one `default_include` rule `CAN_READ_SECRET_DATA`) loads by default. Everything else in `sensitive_resource_access` and all of `storage_read_access` is opt-in via `--edge-categories` — see [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
+
+There are two rule shapes: **single-permission** and **combo** (below).
+
+<details>
+<summary>Schema version & flat-layout note</summary>
+
+`og_defined_edges.json` is schema version 5 (`_schema.version` is `"5"`; v5 added the `default_include` and `sa_token_theft_without_actas` fields). The `_schema` key is documentation only.
+
+The loader also accepts a rule placed directly under the category key (flat layout) and flattens both forms transparently — but the service-grouped `category → subcategory → rule` form keeps the file readable, so prefer it.
+</details>
 
 ## Add Necessary Permission Mapping
 
-Before adding a rule, make sure every permission in that rule exists in `og_permission_to_roles_map.json`. If it's missing, generate the mapping:
-
-1. Add missing permissions (one per line) to `scripts/build_predfined_perm_to_role_input.txt`.
-
-2. Run the helper script (needs an authenticated `gcloud` session):
+Before your rule can fire, every permission it names must exist in `og_permission_to_roles_map.json`. To generate the mapping for missing permissions:
 
 ```bash
-./scripts/build_predefined_perm_to_roles.sh scripts/build_predfined_perm_to_role_input.txt > perm_to_role_mappings.json
-```
+# 1. Add the missing permissions (one per line) to the input file:
+#    scripts/build_predfined_perm_to_role_input.txt
 
-3. Merge the new keys into `og_permission_to_roles_map.json`.
+# 2. Run the helper (needs an authenticated gcloud session):
+./scripts/build_predefined_perm_to_roles.sh scripts/build_predfined_perm_to_role_input.txt > perm_to_role_mappings.json
+
+# 3. Merge the new keys from perm_to_role_mappings.json into og_permission_to_roles_map.json
+```
 
 ## Single-Permission Rule
 
-A single-permission rule fires when one permission is found on a binding in scope. The edge goes directly from the IAM binding node to the target resource node.
-
-**Required / recommended fields:**
-
-| Field | Required | Purpose |
-| --- | --- | --- |
-| `permissions` | Yes | List with the triggering permission |
-| `on` | Yes | Resource scope token this rule fires against (e.g. `project`, `kmscryptokey`) |
-| `description` | Recommended | Human-readable edge description |
-| `example_command` | Recommended | Example exploit command (shown in edge properties) |
-
-There are more optional fields. They and their full v5 semantics are in the authoritative [JSON Field Reference](OpenGraph-Developer-Reference#user-content-json-field-reference).
-
-**Example:**
+Fires when **one** permission is found on a binding in scope. The edge goes straight from the binding node to the target resource node.
 
 ```json
 "CAN_DISABLE_KMS_KEY": {
@@ -88,32 +97,34 @@ There are more optional fields. They and their full v5 semantics are in the auth
 }
 ```
 
-How it works: if any discovered binding grants `cloudkms.cryptoKeys.update` at `kmscryptokey` scope (or at a broader scope that inherits down with `--expand-inherited`), OpenGraph emits a `CAN_DISABLE_KMS_KEY` edge from that binding node to each matching `kmscryptokey` resource node.
+This says: if any binding grants `cloudkms.cryptoKeys.update` at `kmscryptokey` scope (or a broader scope that inherits down with `--expand-inherited`), draw a `CAN_DISABLE_KMS_KEY` edge from that binding to each matching KMS key.
 
-## Combo Rule (multi-permission + actAs)
-
-A combo rule fires when a principal holds **two** things simultaneously: a triggering permission AND `iam.serviceAccounts.actAs` on a target service account. The final edge lands on the target SA (not on the intermediate resource).
-
-**Required fields:**
+Fields:
 
 | Field | Required | Purpose |
 | --- | --- | --- |
-| `requires` | Yes | List of permission groups the principal must hold. Each entry: `{permissions: [...], on: "scope-token", status_in: ["STATUS"]}`. `on` and `status_in` are optional. |
-| `edge` | Yes | The final edge type emitted (matches the rule's key name) |
-| `via` | Yes | `"capability"` — no existing resource required (e.g. create a new Cloud Run service); `"resource"` — matching resource must already exist (e.g. reset a running VM) |
-| `act_as` | Yes | The actAs check: always `{"permissions": ["iam.serviceAccounts.actAs"], "on": "service-account"}` |
+| `permissions` | Yes | The triggering permission(s) |
+| `on` | Yes | [Scope token](#user-content-resource-scope-tokens) the rule fires against (e.g. `project`, `kmscryptokey`) |
+| `description` | Recommended | Human-readable edge description |
+| `example_command` | Recommended | Example exploit command (shown in edge properties) |
 
-There are more optional fields. They and their full v5 semantics are in the authoritative [Combo Field Reference](OpenGraph-Developer-Reference#user-content-combo-field-reference).
+More optional fields and their full v5 semantics: [JSON Field Reference](OpenGraph-Developer-Reference#user-content-json-field-reference).
 
-**Capability example** (`via: "capability"` — no existing resource needed). This is an **illustrative** rule (not the shipping Cloud Run rule) that demonstrates the optional `capability_resource_type` field:
+## Combo Rule (multi-permission + actAs)
+
+Fires when a principal holds **two** things at once: a triggering permission **and** `iam.serviceAccounts.actAs` on a target service account (SA). The final edge lands on the **target SA**.
+
+Two `via` modes:
+
+- `via: "capability"` — no existing resource needed (e.g. create a brand-new Cloud Run service).
+- `via: "resource"` — a matching resource must already exist (e.g. reset a running VM).
+
+**`via: "capability"` example** (illustrative `MYSERVICE` rule, showing the optional `capability_resource_type` field):
 
 ```json
 "CREATE_MYSERVICE_AS_SA": {
   "requires": [
-    {
-      "permissions": ["myservice.instances.create"],
-      "on": "myserviceinstance"
-    }
+    { "permissions": ["myservice.instances.create"], "on": "myserviceinstance" }
   ],
   "edge": "CREATE_MYSERVICE_AS_SA",
   "via": "capability",
@@ -127,21 +138,16 @@ There are more optional fields. They and their full v5 semantics are in the auth
 }
 ```
 
-Path shape:
 ```
 user → HAS_COMBO_BINDING → GCPIamMultiBinding → CREATE_MYSERVICE_AS_SA → GCPIamCapability:myserviceinstance@project:X → CREATE_MYSERVICE_AS_SA → service-account:target@project.iam.gserviceaccount.com
 ```
 
-**Resource example** (`via: "resource"` — a matching resource must already exist). Illustrative rule (same `MYSERVICE` convention), demonstrating `status_in` and `on` on the `requires` group:
+**`via: "resource"` example** (same convention, showing `status_in` and `on` on the `requires` group):
 
 ```json
 "UPDATE_MYSERVICE_AS_SA": {
   "requires": [
-    {
-      "permissions": ["myservice.instances.update"],
-      "on": "myserviceinstance",
-      "status_in": ["RUNNING"]
-    }
+    { "permissions": ["myservice.instances.update"], "on": "myserviceinstance", "status_in": ["RUNNING"] }
   ],
   "edge": "UPDATE_MYSERVICE_AS_SA",
   "via": "resource",
@@ -154,16 +160,24 @@ user → HAS_COMBO_BINDING → GCPIamMultiBinding → CREATE_MYSERVICE_AS_SA →
 }
 ```
 
-Path shape (lands on the existing resource node, then on the SA):
 ```
 user → HAS_COMBO_BINDING → GCPIamMultiBinding → UPDATE_MYSERVICE_AS_SA → myserviceinstance:inst-X → UPDATE_MYSERVICE_AS_SA → service-account:target@project.iam.gserviceaccount.com
 ```
 
-> For the real shipping combo-rule JSON (`RESET_COMPUTE_STARTUP_SA`, `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`, …), see the worked examples in the [OpenGraph Developer Reference](OpenGraph-Developer-Reference#user-content-combo-rules--viaresource-updateexisting-paths).
+Required fields:
+
+| Field | Purpose |
+| --- | --- |
+| `requires` | List of permission groups the principal must hold. Each: `{permissions: [...], on: "scope-token", status_in: ["STATUS"]}` (`on` and `status_in` optional). |
+| `edge` | The emitted edge type (matches the rule's key name) |
+| `via` | `"capability"` (no existing resource) or `"resource"` (resource must exist) |
+| `act_as` | Always `{"permissions": ["iam.serviceAccounts.actAs"], "on": "service-account"}` |
+
+More optional fields and their full v5 semantics: [Combo Field Reference](OpenGraph-Developer-Reference#user-content-combo-field-reference). For the real shipping combo rules (`RESET_COMPUTE_STARTUP_SA`, `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`, …), see the [worked examples](OpenGraph-Developer-Reference#user-content-combo-rules--viaresource-updateexisting-paths).
 
 ## Resource Scope Tokens
 
-Use these in `on` (single-permission rules and `requires` entries). The most common tokens:
+Use these in `on` (single-permission rules and `requires` entries). Most common:
 
 | Token | Resource type |
 | --- | --- |
@@ -175,7 +189,7 @@ Use these in `on` (single-permission rules and `requires` entries). The most com
 | `bucket` | Cloud Storage bucket |
 | `cloudfunction` | Cloud Function |
 | `secrets` | Secret Manager secret |
-| `kmscryptokey` | KMS crypto key (canonical; `kmskey` is an accepted alias that normalizes to this) |
+| `kmscryptokey` | KMS crypto key (canonical; `kmskey` is an accepted alias) |
 | `cloudrunservice` | Cloud Run service |
 | `k8scluster` | GKE cluster |
 
@@ -218,21 +232,19 @@ Use these in `on` (single-permission rules and `requires` entries). The most com
 
 </details>
 
-This is a representative list; the authoritative set of tokens is the keys of `RESOURCE_TOKEN_TO_NODE_TYPE` in `gcpwn/modules/opengraph/utilities/helpers/graph/normalization.py`. The resource **node types** these map to are tabulated in [OpenGraph - Node/Edge Tables > Service-specific resource node types](OpenGraph-Node-Edge-Tables#user-content-service-specific-resource-node-types).
+This is a representative list; the authoritative set is the keys of `RESOURCE_TOKEN_TO_NODE_TYPE` in `gcpwn/modules/opengraph/utilities/helpers/graph/normalization.py`. The node types these map to are in [Node/Edge Tables > Service-specific resource node types](OpenGraph-Node-Edge-Tables#user-content-service-specific-resource-node-types).
 
 ## Validation Workflow
 
-1. Add your rule under the appropriate **subcategory** inside the category in `og_defined_edges.json` (e.g. `priv_escalation → yourservice → RULE_NAME`). Creating a new subcategory key is fine; the pipeline picks up any subcategory under the category.
-2. Ensure every permission in the rule exists in `og_permission_to_roles_map.json`.
-3. Rebuild OpenGraph:
-
 ```bash
+# After adding your rule and mapping its permissions, rebuild:
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-4. Import into BloodHound CE and verify:
-   - Edge kind exists and has the right name.
-   - Path shape matches the intended rule pattern.
-   - Scope and status filters work as expected (test with a known binding).
+Then:
 
-> **Note:** a rule you add under `sensitive_resource_access` (other than `CAN_READ_SECRET_DATA`) or under `storage_read_access` will **not** appear in the default build — only `priv_escalation` loads by default. Rerun with `--edge-categories <category>` (or `--edge-categories all`) to include it, otherwise your new edge will look like it never fired.
+1. Make sure the rule is under the right category/subcategory in `og_defined_edges.json` (e.g. `priv_escalation → yourservice → RULE_NAME`). A new subcategory key is fine.
+2. Confirm every permission in the rule is in `og_permission_to_roles_map.json`.
+3. Import into BloodHound CE and verify: the edge kind exists with the right name, the path shape matches your rule, and scope/status filters behave (test against a binding you know about).
+
+> **If your edge never appears:** a rule under `sensitive_resource_access` (other than `CAN_READ_SECRET_DATA`) or under `storage_read_access` won't load in the default build — only `priv_escalation` does. Re-run with `--edge-categories <category>` (or `--edge-categories all`) to include it.

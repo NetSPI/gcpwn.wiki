@@ -1,12 +1,24 @@
 # Workspace Instructions
 
-This page documents the interactive workspace menu and command groups you use after startup.
+The commands you type at the `gcpwn>` prompt after startup, grouped by what they do. ("Workspace" here = your local gcpwn session/credential store — *not* Google Workspace the SaaS tenant, which is [a separate page](Google-Workspace-Enumeration).)
 
-> **Note on "workspace":** here it means the local gcpwn session/credential container (the
-> named store you create at startup). That is distinct from **Google Workspace**, the SaaS
-> tenant covered by the enumeration section lower on this page.
+New to the tool? Set up a credential first in [Authentication Reference](Authentication-Reference).
 
-If you are still setting up credentials, start with [Authentication Reference](Authentication-Reference) first.
+## The commands you'll use most
+
+A typical session, start to finish:
+
+```bash
+creds list                              # what credentials are loaded
+creds swap                              # pick the active one (interactive)
+projects add PROJECT_ID                 # tell gcpwn about a project
+projects set PROJECT_ID                 # target it
+modules run enum_gcp --iam              # enumerate + record your permissions
+creds info --csv                        # review what the credential can do
+data sql --db service "SELECT * FROM iam_allow_policies LIMIT 20"   # query results
+```
+
+Everything below is the full command reference, one group per section.
 
 ## Command Map
 
@@ -41,6 +53,14 @@ If you are still setting up credentials, start with [Authentication Reference](A
   - Refresh/replace credential material for an existing credential.
 - `creds swap [credname]`
   - Swap active credential (interactive picker if omitted).
+
+Example:
+
+```bash
+creds add CRED_NAME --type service --service-file /path/to/key.json   # load a service-account key
+creds info CRED_NAME --csv                                            # review its discovered permissions
+creds swap CRED_NAME                                                  # make it the active credential
+```
 
 ### `modules`
 
@@ -104,6 +124,14 @@ Use `configs` to control workspace defaults and runtime behavior.
   - Reset key to default behavior.
 - `configs regions list`
   - List known GCP regions in module data.
+
+Example:
+
+```bash
+configs set std_output_format table        # render output as tables instead of text
+configs set projects PROJECT_ID             # default project(s) for this workspace
+configs list                                # see effective values
+```
 
 ### `delegation`
 
