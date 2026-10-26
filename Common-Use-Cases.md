@@ -14,37 +14,21 @@ This page focuses on the two core workflows most operators use, plus OpenGraph w
 
 ## Found a Service Account Key? Start Here
 
-You obtained a service-account key (`.json`) and want to know what it can do. The quick path:
+You obtained a service-account key (`.json`) and want to know what it can do. First load it and get oriented:
 
 ```bash
-# 1. Load the key (gcpwn prompts for a workspace name on first launch)
+# Load the key (gcpwn prompts for a workspace name on first launch)
 creds add CRED_NAME --type service --service-file /path/to/key.json
 
-# 2. See who it is (email, project, scopes)
+# See who it is — email, project, scopes
 creds info
 
-# 3. Point it at a project to probe (the key's own project, or any you can reach)
+# Point it at a project to probe (the key's own project, or any you can reach)
 projects add PROJECT_ID
 projects set PROJECT_ID
-
-# 4. Fast pass — enumerate resources + the per-module IAM permission checks
-modules run enum_gcp --iam
-
-# 5. Deep pass (optional, slow) — brute-force the FULL permission catalog at the project level
-modules run enum_resources --iam --all-permissions --projects
-
-# 6. Review exactly what the key holds
-creds info --csv
 ```
 
-Then map where those permissions can take you — build the graph and query it as text (no BloodHound UI needed):
-
-```bash
-modules run process_og_gcpwn_data --reset --expand-inherited -o ./graph
-modules run process_og_attack_paths --graph-json ./graph/opengraph_graph.json --to-role roles/owner
-```
-
-For more depth: broad enumeration is [Use Case 1](#user-content-use-case-1-enumerate-everything-path), the full permission brute-force is [Use Case 3](#user-content-use-case-3-brute-force-permissions-path), and attack-path analysis is [Use Case 4](#user-content-use-case-4-opengraph-pathing-at-the-end).
+From here the rest is the normal flow: **enumerate** what it can reach with `modules run enum_gcp --iam` ([Use Case 1](#user-content-use-case-1-enumerate-everything-path)), or run the exhaustive permission brute-force in [Use Case 3](#user-content-use-case-3-brute-force-permissions-path); **review** what it holds with `creds info --csv`; then **map escalation paths** by building the graph and querying it in [Use Case 4](#user-content-use-case-4-opengraph-pathing-at-the-end).
 
 ## Use Case 1: Enumerate Everything Path
 
