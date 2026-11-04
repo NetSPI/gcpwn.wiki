@@ -28,7 +28,7 @@ Everything below is the full command reference, one group per section.
 | `modules` | Discover and execute modules | `list`, `search`, `info`, `run` |
 | `projects` | Manage project targeting | `list`, `add`, `set`, `rm` |
 | `folders`, `orgs` | Print hierarchy views | `list` |
-| `data` | Export/query/wipe local SQLite data | `export`, `sql`, `wipe-service` |
+| `data` | Export/query/wipe local SQLite data | `export`, `sql`, `wipe-service`, `delete-workspace` |
 | `configs` | Workspace runtime defaults | `list`, `set`, `unset`, `regions list` |
 | `workspace` | Target a Google Workspace tenant / admin subject for DWD | `list`, `add`, `swap`, `remove` |
 | `delegation` | Explore SA delegation chains in the IAM graph | `list`, `routes`, `explore` |
@@ -105,11 +105,14 @@ modules run enum_all --iam --download
   - Query the SQLite database directly.
 - `data wipe-service [--all-workspaces] [--yes]`
   - Delete rows from service tables (confirmation by default); credentials and the workspace itself are left intact.
+- `data delete-workspace [--workspace-id N] [--yes]`
+  - Delete a gcpwn workspace **and all of its data**: stored credentials, action evidence, and every service/OpenGraph row. The FK cascade on `workspaces(id)` removes everything in one operation. Defaults to the current workspace if `--workspace-id` is omitted. Use `--dry-run` to preview. **This cannot be undone.**
 
 Example:
 
 ```bash
 data sql --db service "SELECT * FROM iam_allow_policies LIMIT 20"
+data delete-workspace --workspace-id 2 --yes   # permanently delete workspace 2 and all its data
 ```
 
 ### `configs`

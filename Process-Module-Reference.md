@@ -2,13 +2,15 @@
 
 If you are new to GCPwn, read [Getting Started](Getting-Started) first.
 
-This page covers the four `process_*` modules — post-enumeration processing that transforms collected data into reports, BloodHound OpenGraph output, and text-based attack-path analysis. Run these after enumeration, not during it.
+This page covers the six `process_*` modules — post-enumeration processing that transforms collected data into reports, BloodHound OpenGraph output, text-based attack-path analysis, targeted content downloads, and scope extraction. Run these after enumeration, not during it.
 
 For the full per-module flag reference for enumeration modules, see [Enumeration Module Reference](Enumeration-Module-Reference).
 
 ## Table of Contents
 
 - [process_gcp_iam_bindings](#user-content-process_gcp_iam_bindings)
+- [process_download](#user-content-process_download)
+- [process_scope_creator](#user-content-process_scope_creator)
 - [process_og_gcpwn_data](#user-content-process_og_gcpwn_data)
 - [process_og_node_color_images](#user-content-process_og_node_color_images)
 - [process_og_attack_paths](#user-content-process_og_attack_paths)
@@ -47,6 +49,72 @@ modules run process_gcp_iam_bindings --force-refresh-bindings --csv --output ./g
 
 # TLDR: Produce TXT output quietly for file-only workflows
 modules run process_gcp_iam_bindings --txt --silent --output ./gcpwn_output/reports
+```
+
+---
+
+<a id="process_download"></a>
+### `process_download`
+
+- **Category:** `Processing`
+- **Service Group:** `Everything`
+- **What It Does:**
+  - Downloads content for already-enumerated resources from the workspace database without re-running enumeration.
+  - Uses the same download token vocabulary as `enum_all --download` (categories: `all`, `metadata`, `content`, or individual tokens).
+  - Useful for targeted follow-up downloads after a broad enumeration run, or to retry failed downloads with a longer timeout.
+
+**Supported Flags**
+
+| Flag(s) | Description | Details |
+| --- | --- | --- |
+| `--download`, `-d` | Comma-separated download tokens or category (`all`, `metadata`, `content`). Individual tokens: `secrets`, `function_env`, `cloudrun_revision_env`, `batch_scripts`, `apikeys_content`, `datastream_connection_profiles`, `clouddomains_contacts`, `buckets`, `function_source`, `bigquery_tables`, `compute_serial`, `compute_screenshot`, `compute_user_data`, `artifactregistry_files`, `cloudbuild_builds`, `cloudtasks_requests`, `composer_configs`, `clouddns_record_sets`, `firestore_data`. | required |
+| `--projects` | Restrict to specific project IDs (comma-separated). | optional |
+| `-v`, `--debug` | Enable verbose output. | `store_true` |
+
+**Example Module Commands**
+
+```bash
+# TLDR: Download everything already enumerated
+modules run process_download --download all
+
+# TLDR: Download only secrets and Cloud Run revision env
+modules run process_download --download secrets,cloudrun_revision_env
+
+# TLDR: Download content category for a specific project
+modules run process_download --download content --projects PROJECT_ID
+```
+
+---
+
+<a id="process_scope_creator"></a>
+### `process_scope_creator`
+
+- **Category:** `Processing`
+- **Service Group:** `Everything`
+- **What It Does:**
+  - Extracts all external-facing URLs and IP addresses from the workspace database across 20+ service types (Cloud Run, Cloud Functions, App Engine, GKE, Cloud SQL, Compute external IPs, load balancer rules, AlloyDB, API Gateway, Data Fusion, Managed Kafka, Cloud Shell, Workstations, Service Directory, VPN peers, NAT IPs, Memorystore, Cloud DNS, and more).
+  - Writes two CSV files: `scope_creator.csv` (resource_type, resource_id, url_or_ip, is_public, dns columns) and `dangling_dns.csv` (A/CNAME records pointing to IPs not found anywhere else in the org database).
+  - Run after `enum_all` to generate a network-scope list for further testing.
+
+**Supported Flags**
+
+| Flag(s) | Description | Details |
+| --- | --- | --- |
+| `--output` | Directory to write `scope_creator.csv` and `dangling_dns.csv`. | default: `.` (current directory) |
+| `--no-dangling-dns` | Skip dangling DNS analysis. | `store_true` |
+| `--silent` | Suppress stdout summary (CSV files are still written). | `store_true` |
+
+**Example Module Commands**
+
+```bash
+# TLDR: Extract all external URLs/IPs to the current directory
+modules run process_scope_creator
+
+# TLDR: Write output to a specific directory
+modules run process_scope_creator --output ./gcpwn_output/scope
+
+# TLDR: Skip dangling DNS analysis
+modules run process_scope_creator --output ./gcpwn_output/scope --no-dangling-dns
 ```
 
 ---

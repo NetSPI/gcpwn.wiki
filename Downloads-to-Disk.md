@@ -98,8 +98,8 @@ The three category keywords: `all` (everything in both groups below), `metadata`
 
 | Category | Tokens |
 | --- | --- |
-| `metadata` | `function_env`, `cloudbuild_builds`, `composer_configs`, `cloudtasks_requests`, `cloudrun_revision_env`, `clouddns_record_sets` |
-| `content` | `buckets`, `function_source`, `secrets`, `firestore_data`, `bigquery_tables`, `compute_serial`, `compute_screenshot`, `compute_user_data`, `artifactregistry_files`, `batch_scripts`, `apikeys_content` |
+| `metadata` | `function_env`, `cloudbuild_builds`, `composer_configs`, `cloudtasks_requests`, `cloudrun_revision_env`, `clouddns_record_sets`, `clouddomains_contacts` |
+| `content` | `buckets`, `function_source`, `secrets`, `firestore_data`, `bigquery_tables`, `compute_serial`, `compute_screenshot`, `compute_user_data`, `artifactregistry_files`, `batch_scripts`, `apikeys_content`, `datastream_connection_profiles` |
 | explicit-only | `compute_artifacts` — a heavy full compute-instance artifact dump, intentionally **excluded** from `all`/`content`; request it by name to run it. |
 
 ## Output Location
@@ -157,6 +157,8 @@ gcpwn_output/
 | `clouddns_record_sets` | `clouddns` | `.../downloads/clouddns/<project_id>/...` |
 | `cloudbuild_builds` | `cloudbuild` | `.../downloads/cloudbuild/<project_id>/...` |
 | `composer_configs` | `cloudcomposer` | `.../downloads/cloudcomposer/<project_id>/...` |
+| `datastream_connection_profiles` | `datastream` | `.../downloads/datastream/<project_id>/...` |
+| `clouddomains_contacts` | `clouddomains` | `.../downloads/clouddomains/<project_id>/...` |
 
 ## Notes
 

@@ -105,6 +105,20 @@ data wipe-service --dry-run          # show what would be deleted without deleti
 
 Without `--yes`, GCPwn prompts for confirmation.
 
+## Delete a Workspace (Destructive)
+
+`data delete-workspace` permanently deletes a gcpwn workspace and **everything under it**: stored credentials, recorded permissions, and every enumerated service/OpenGraph row. The FK cascade on `workspaces(id)` removes all dependent data in one operation — this is the only correct way to fully drop a workspace (wiping service tables alone with `wipe-service` leaves the workspace and its credentials behind).
+
+```bash
+data delete-workspace --yes                       # delete the current active workspace
+data delete-workspace --workspace-id 2 --yes      # delete workspace with id=2
+data delete-workspace --workspace-id 2 --dry-run  # preview what would be deleted
+```
+
+Without `--yes`, GCPwn prompts for confirmation. `--workspace-id N` selects a specific workspace by its numeric id; omitting it targets the current active workspace. **This action cannot be undone.**
+
+> To list workspace IDs: `data sql --db metadata "SELECT id, name FROM workspaces"`
+
 ## Export Output Paths
 
 Default export root:

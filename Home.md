@@ -48,7 +48,7 @@ That's the core loop: **load → enumerate → review**. From there you can buil
 
 ## Documentation
 
-**Start here:** [Getting Started](Getting-Started) · [Authentication Reference](Authentication-Reference) · [Common Use Cases](Common-Use-Cases) · [Troubleshooting & FAQ](Troubleshooting-and-FAQ)
+**Start here:** [Getting Started](Getting-Started) · [Authentication Reference](Authentication-Reference) · [Workspace Instructions](Workspace-Instructions) · [Common Use Cases](Common-Use-Cases) · [Troubleshooting & FAQ](Troubleshooting-and-FAQ)
 
 **Module references:** [CLI / runner](CLI-Module-Reference) · [Enumeration](Enumeration-Module-Reference) · [Process](Process-Module-Reference) · [Exploit](Exploit-Module-Reference) · [Google Workspace](Google-Workspace-Enumeration)
 

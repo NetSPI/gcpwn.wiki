@@ -19,6 +19,7 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
     - [enum_cloudcompute_lb](#user-content-enum_cloudcompute_lb)
     - [enum_cloudcompute_network](#user-content-enum_cloudcompute_network)
     - [enum_cloudcompute_resources](#user-content-enum_cloudcompute_resources)
+    - [enum_clouddomains](#user-content-enum_clouddomains)
     - [enum_clouddns](#user-content-enum_clouddns)
     - [enum_cloudfunctions](#user-content-enum_cloudfunctions)
     - [enum_cloudrun](#user-content-enum_cloudrun)
@@ -45,6 +46,8 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
     - [enum_datafusion_resources](#user-content-enum_datafusion_resources)
     - [enum_dataplex](#user-content-enum_dataplex)
     - [enum_dataproc](#user-content-enum_dataproc)
+    - [enum_datastream](#user-content-enum_datastream)
+    - [enum_filestore](#user-content-enum_filestore)
     - [enum_firestore](#user-content-enum_firestore)
     - [enum_managedkafka](#user-content-enum_managedkafka)
     - [enum_memorystore](#user-content-enum_memorystore)
@@ -418,6 +421,16 @@ The examples use `WORKSPACE_NAME`, `CRED_NAME`, and `PROJECT_ID` as placeholders
   modules run enum_cloudcompute_resources --all-zones --iam --get --download-serial
   ```
 
+#### `enum_clouddomains`
+
+- **Service Group:** `Cloud Domains`
+- **What It Does:** Enumerates Cloud Domains domain registrations — domain name, expiry, state, DNS config, and registrant contact info. `--download` saves registrant/admin/technical contact settings (name, email, phone, address) to JSON files, which may contain PII useful for OSINT or social engineering targeting.
+- **Key Flags:** Component selector `--registrations`; `--iam` (TestIamPermissions on registrations); `--get`; `--download` (save contact JSON per registration).
+- **Example:**
+  ```bash
+  modules run enum_clouddomains --registrations --iam --download
+  ```
+
 #### `enum_clouddns`
 
 - **Service Group:** `Cloud DNS`
@@ -653,7 +666,7 @@ The examples use `WORKSPACE_NAME`, `CRED_NAME`, and `PROJECT_ID` as placeholders
 #### `enum_dataplex`
 
 - **Service Group:** `Knowledge Catalog (formerly Dataplex)`
-- **What It Does:** Enumerates Knowledge Catalog lakes and tasks per region. Tasks capture the `service_account` they run as inside Dataproc Serverless — a key priv-esc target for `exploit_dataplex_as_sa`.
+- **What It Does:** Enumerates Knowledge Catalog lakes and tasks per region. Tasks capture the `service_account` they run as inside Dataproc Serverless — a key priv-esc target for `exploit_dataplex_task_as_sa`.
 - **Key Flags:** `--lakes` / `--tasks` component selectors; region scope `--all-regions` | `--regions-list us-central1,us-east4` | `--regions-file <file>`; `--get`; manual ids `--lake-ids LOCATION/LAKE_ID` / `--task-ids LOCATION/LAKE_ID/TASK_ID`.
 - **Example:**
   ```bash
@@ -668,6 +681,26 @@ The examples use `WORKSPACE_NAME`, `CRED_NAME`, and `PROJECT_ID` as placeholders
 - **Example:**
   ```bash
   modules run enum_dataproc --clusters --batches --all-regions
+  ```
+
+#### `enum_datastream`
+
+- **Service Group:** `Datastream`
+- **What It Does:** Enumerates Datastream connection profiles (source/destination DB credentials), streams, private connections (VPC peering), and routes. Connection profiles may contain database hostnames, ports, usernames, and SSH/TLS config — `--download` saves this credential detail to JSON files for offline review.
+- **Key Flags:** Component selectors `--connection-profiles` / `--streams` / `--private-connections` / `--routes` (routes nest under private connections); region scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam`; `--get`; `--download` (save connection profile credentials to JSON).
+- **Example:**
+  ```bash
+  modules run enum_datastream --connection-profiles --streams --all-regions --download
+  ```
+
+#### `enum_filestore`
+
+- **Service Group:** `Cloud Filestore`
+- **What It Does:** Enumerates Cloud Filestore instances (managed NFS shares), per-instance snapshots, and backups across locations. Offensive angle: Filestore instances expose NFS mount targets; instances running with open-network firewall rules may be reachable from other VMs.
+- **Key Flags:** Component selectors `--instances` / `--snapshots` (nested under instances) / `--backups`; region/location scope `--all-regions` | `--regions-list` | `--regions-file`; `--iam` (instances only; snapshots and backups don't support testIamPermissions); `--get`.
+- **Example:**
+  ```bash
+  modules run enum_filestore --instances --snapshots --backups --all-regions
   ```
 
 #### `enum_firestore`
@@ -837,7 +870,7 @@ The examples use `WORKSPACE_NAME`, `CRED_NAME`, and `PROJECT_ID` as placeholders
 #### `enum_inframanager`
 
 - **Service Group:** `Infrastructure Manager`
-- **What It Does:** Enumerates Infra Manager (Infrastructure Manager / `config.googleapis.com`) deployments across regions, recording each deployment's ID, location, service account, GCS source, and current state. Offensive angle: each deployment shows which SA the Terraform runner uses — a principal with `config.deployments.create` + `iam.serviceAccounts.actAs` can create a new deployment that runs attacker-controlled Terraform as that SA (see `exploit_inframanager_as_sa`).
+- **What It Does:** Enumerates Infra Manager (Infrastructure Manager / `config.googleapis.com`) deployments across regions, recording each deployment's ID, location, service account, GCS source, and current state. Offensive angle: each deployment shows which SA the Terraform runner uses — a principal with `config.deployments.create` + `iam.serviceAccounts.actAs` can create a new deployment that runs attacker-controlled Terraform as that SA (see `exploit_inframanager_deployment_as_sa`).
 - **Key Flags:** Component selector `--deployments`; region scope `--all-regions` | `--regions-list us-central1` | `--regions-file`; `--get`; `--iam` (TestIamPermissions on deployments); `--debug`.
 - **Example:**
   ```bash
@@ -1198,10 +1231,6 @@ These run once (tenant-scoped). A service account needs **domain-wide delegation
   ```bash
   gcpwn --module unauth_functionbrute --region us-central1 -w wordlist.txt -s 10
   ```
-
----
-
-For exploit modules, see [Exploit Module Reference](Exploit-Module-Reference).
 
 ---
 

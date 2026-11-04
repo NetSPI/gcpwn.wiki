@@ -1,18 +1,21 @@
 # Logging & Verbosity
 
-Three independent knobs control what you see on screen and what gets written to disk. Mix them freely (quiet-but-tabular, verbose-but-plain, etc.):
+Four independent knobs control what you see on screen and what gets written to disk. Mix them freely:
 
 ```bash
-modules run enum_cloudstorage --buckets -v   # 1. verbosity: add [DEBUG] lines to any run
-configs set std_output_format table          # 2. output format: render results as tables
+modules run enum_cloudstorage --buckets -v                    # 1. verbosity: add [DEBUG] lines
+configs set std_output_format table                           # 2. output format: render as tables
+modules run enum_cloudstorage --buckets --log-output run.txt  # 3. file capture: append output to file
 ```
 
 1. **Verbosity** — the per-run `-v` / `--debug` flag (adds `[DEBUG]` lines).
 2. **Output format** — the `std_output_format` config (`text` vs `table`).
-3. **On-disk records** — an automatic run-history log, plus greppable `[DOWNLOAD]` lines for content pulls (always on, nothing to set).
+3. **File capture** — the per-run `--log-output FILE` flag (appends stdout/stderr to a file).
+4. **On-disk records** — an automatic run-history log, plus greppable `[DOWNLOAD]` lines for content pulls (always on, nothing to set).
 
 ## Table of Contents
 - [Verbosity: `-v` / `--debug`](#user-content-verbosity--v----debug)
+- [File capture: `--log-output`](#user-content-file-capture---log-output)
 - [Output format: text vs table](#user-content-output-format-text-vs-table)
 - [Console line prefixes](#user-content-console-line-prefixes)
 - [On-disk run history](#user-content-on-disk-run-history)
@@ -41,6 +44,25 @@ What the extra `[DEBUG]` lines look like (fake data):
 ```
 
 `-v` is forwarded automatically to sub-modules — e.g. `enum_all -v` runs every service enumerator (and the trailing Google Workspace phase) in verbose mode.
+
+## File capture: `--log-output`
+
+```bash
+# Append everything this module run prints to a file
+modules run enum_all --iam --log-output run.txt
+
+# Then grep it after the run
+grep '^\[X\]' run.txt   # just the failures
+grep '^\[!\]' run.txt   # just the warnings
+```
+
+`--log-output FILE` is a **runner-level flag** available on every module. It **appends** stdout and stderr from that module run to FILE (creating it if it doesn't exist). Unlike the automatic history log (which records only `[START_MODULE]` / `[END_MODULE]` timestamps), `--log-output` captures the full output — including per-resource lines, debug output, and summaries.
+
+Combine with `-v` for the most verbose capture:
+
+```bash
+modules run enum_cloudstorage --buckets -v --log-output storage_debug.txt
+```
 
 ## Output format: text vs table
 

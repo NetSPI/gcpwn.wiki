@@ -5,7 +5,7 @@ If you are new to GCPwn, read [Getting Started](Getting-Started) first.
 This page covers the `modules` REPL commands and the shared runner flags that apply across most modules. For the full per-module flag reference, see:
 
 - [Enumeration Module Reference](Enumeration-Module-Reference) — all `enum_*`, workspace, and unauthenticated modules
-- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_og_gcpwn_data`, `process_og_node_color_images`, `process_og_attack_paths`
+- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_download`, `process_scope_creator`, `process_og_gcpwn_data`, `process_og_node_color_images`, `process_og_attack_paths`
 - [Exploit Module Reference](Exploit-Module-Reference) — all `exploit_*` modules with flag tables, required permissions, and examples
 
 ## Runner Commands
@@ -22,9 +22,9 @@ modules run <module_name> -h          # show module-specific help
 
 | Category | Count |
 | --- | ---: |
-| Enumeration | 81 |
+| Enumeration | 84 |
 | Exploit | 49 |
-| Process | 4 |
+| Process | 6 |
 | Unauthenticated | 5 |
 
 ## Runner Flags
@@ -38,6 +38,7 @@ These flags are shared across most enumeration modules:
 | `--download` | Download artifact/content output (module-specific) |
 | `--project-id`, `--project-ids`, `--project-id-file`, `--current-project`, `--all-projects` | Scope the run to specific projects |
 | `--all-regions` / `--regions-list` / `--regions-file` | Scope the run to specific regions |
+| `--log-output FILE` | Append all stdout/stderr from this module run to FILE (useful for post-run grep). Applied by the runner layer — works on every module. |
 | `-v`, `--debug` | Verbose output |
 
 On the orchestrators (`enum_all` / `enum_gcp`) you can also limit which service enumerators run:
@@ -128,5 +129,5 @@ Every module runs three ways (shared options are the [Runner Flags](#user-conten
 
 For the full per-module flag reference, see:
 - [Enumeration Module Reference](Enumeration-Module-Reference) — all `enum_*`, workspace, and unauthenticated modules
-- [Process Module Reference](Process-Module-Reference) — post-enumeration processing modules
+- [Process Module Reference](Process-Module-Reference) — `process_gcp_iam_bindings`, `process_download`, `process_scope_creator`, and OpenGraph modules
 - [Exploit Module Reference](Exploit-Module-Reference) — all `exploit_*` modules with flag tables, required permissions, and examples
