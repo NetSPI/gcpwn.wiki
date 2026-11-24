@@ -173,7 +173,49 @@ Required fields:
 | `via` | `"capability"` (no existing resource) or `"resource"` (resource must exist) |
 | `act_as` | Always `{"permissions": ["iam.serviceAccounts.actAs"], "on": "service-account"}` |
 
-More optional fields and their full v5 semantics: [Combo Field Reference](OpenGraph-Developer-Reference#user-content-combo-field-reference). For the real shipping combo rules (`RESET_COMPUTE_STARTUP_SA`, `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA`, …), see the [worked examples](OpenGraph-Developer-Reference#user-content-combo-rules--viaresource-updateexisting-paths).
+### Two-SA Pattern: Named `requires` Groups and `resource_metadata_require`
+
+Some attacks require `actAs` on **two distinct service accounts** at once — a **build SA** (runs Cloud Build) and a **runtime SA** (the target identity). The Cloud Functions gen2 edges are the canonical example.
+
+Add a **named `requires` group** using the `id` field plus `resource_metadata_require` to tell the combo engine which SA must satisfy what gate:
+
+```json
+"CREATE_CLOUDRUN_SERVICE_FUNC_AS_SA": {
+  "requires": [
+    {
+      "permissions": ["cloudfunctions.functions.create"],
+      "on": "cloudfunction"
+    },
+    {
+      "id": "build_sa",
+      "permissions": ["iam.serviceAccounts.actAs"],
+      "on": "service-account",
+      "resource_metadata_require": {
+        "is_cf_build_capable": true
+      }
+    }
+  ],
+  "edge": "CREATE_CLOUDRUN_SERVICE_FUNC_AS_SA",
+  "via": "capability",
+  "act_as": {
+    "permissions": ["iam.serviceAccounts.actAs"],
+    "on": "service-account"
+  }
+}
+```
+
+How the two-SA requirement works:
+
+| Part | SA required | Gate |
+| --- | --- | --- |
+| `requires` group with `id: "build_sa"` | Build SA | Must hold `iam.serviceAccounts.actAs` **and** be tagged `is_cf_build_capable` |
+| `act_as` block | Runtime SA (TARGET_SA) | Must hold `iam.serviceAccounts.actAs` |
+
+The edge only fires when the principal holds actAs on **both** a build-capable SA **and** the target runtime SA. The two SAs may be the same account (if one SA satisfies both gates) or different accounts.
+
+**`is_cf_build_capable` tag:** applied to a SA during enumeration if it holds all three of these permissions (directly or via a role): `artifactregistry.repositories.downloadArtifacts`, `artifactregistry.repositories.uploadArtifacts`, `logging.logEntries.create`. The Compute Engine default SA and any SA with `roles/cloudbuild.builds.builder` will be tagged. See [exploit_cloudfunctions_function_as_sa](Exploit-Module-Reference#user-content-exploit_cloudfunctions_function_as_sa) for the full permission details.
+
+More optional fields and their full v5 semantics: [Combo Field Reference](OpenGraph-Developer-Reference#user-content-combo-field-reference). For the real shipping combo rules (`RESET_COMPUTE_STARTUP_SA`, `CREATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA`, …), see the [worked examples](OpenGraph-Developer-Reference#user-content-combo-rules--viaresource-updateexisting-paths).
 
 ## Resource Scope Tokens
 

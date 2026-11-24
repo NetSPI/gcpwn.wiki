@@ -74,8 +74,12 @@ Combo rules need permissions from **multiple** bindings at once — typically a 
 | Edge Kind | Summary |
 | --- | --- |
 | `RESET_COMPUTE_STARTUP_SA` | Inject startup script into a RUNNING VM + reset it to execute as the attached SA |
-| `CREATE_AND_INVOKE_CLOUDFUNCTION_AS_SA` | Create + invoke Cloud Function with attached SA |
-| `CREATE_CLOUDRUN_SERVICE_AS_SA` | Deploy Cloud Run service bound to target SA |
+| `CREATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA` | Create + invoke CF gen1 with attached SA (invoke required; gen1 is not Cloud Run-backed) |
+| `UPDATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA` | Update + invoke existing CF gen1 with attached SA |
+| `CREATE_CLOUDRUN_SERVICE_IMAGE_AS_SA` | Deploy Cloud Run service (pre-built image) bound to target SA; exfil fires at startup, no invoke needed |
+| `UPDATE_CLOUDRUN_SERVICE_IMAGE_AS_SA` | Update existing Cloud Run service to swap image/SA; startup thread fires on new revision |
+| `CREATE_CLOUDRUN_SERVICE_FUNC_AS_SA` | Deploy CF gen2 (source → Cloud Build → Cloud Run); startup thread fires at deploy, no invoke needed |
+| `UPDATE_CLOUDRUN_SERVICE_FUNC_AS_SA` | Update existing CF gen2; new revision rollout fires startup thread, no invoke needed |
 | `CREATE_BATCH_JOB_AS_SA` | Submit Batch job bound to target SA |
 | `CONFIGURE_WORKLOAD_IDENTITY_IMPERSONATION` | Create WIF pool + provider to map an attacker-controlled external identity to the target SA |
 
