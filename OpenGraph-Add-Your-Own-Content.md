@@ -191,7 +191,7 @@ Add a **named `requires` group** using the `id` field plus `resource_metadata_re
       "permissions": ["iam.serviceAccounts.actAs"],
       "on": "service-account",
       "resource_metadata_require": {
-        "is_cf_build_capable": true
+        "is_cf_v2_build_capable": true
       }
     }
   ],
@@ -208,12 +208,19 @@ How the two-SA requirement works:
 
 | Part | SA required | Gate |
 | --- | --- | --- |
-| `requires` group with `id: "build_sa"` | Build SA | Must hold `iam.serviceAccounts.actAs` **and** be tagged `is_cf_build_capable` |
+| `requires` group with `id: "build_sa"` | Build SA | Must hold `iam.serviceAccounts.actAs` **and** be tagged `is_cf_v2_build_capable` |
 | `act_as` block | Runtime SA (TARGET_SA) | Must hold `iam.serviceAccounts.actAs` |
 
 The edge only fires when the principal holds actAs on **both** a build-capable SA **and** the target runtime SA. The two SAs may be the same account (if one SA satisfies both gates) or different accounts.
 
-**`is_cf_build_capable` tag:** applied to a SA during enumeration if it holds all three of these permissions (directly or via a role): `artifactregistry.repositories.downloadArtifacts`, `artifactregistry.repositories.uploadArtifacts`, `logging.logEntries.create`. The Compute Engine default SA and any SA with `roles/cloudbuild.builds.builder` will be tagged. See [exploit_cloudfunctions_function_as_sa](Exploit-Module-Reference#user-content-exploit_cloudfunctions_function_as_sa) for the full permission details.
+**Build-capability tags** are applied to SAs during enumeration based on their IAM permissions:
+
+| Tag | Used by | Requirements |
+| --- | --- | --- |
+| `is_cf_build_capable` | CF gen1 V1 edges | `artifactregistry.repositories.downloadArtifacts` + `uploadArtifacts` + `logging.logEntries.create` |
+| `is_cf_v2_build_capable` | CF gen2 / FUNC edges | Same 3 perms **plus** `storage.objects.get` on the `gcf-v2-sources-{project_number}-{region}` staging bucket (or via a role that grants it at project scope, e.g. `roles/cloudbuild.builds.builder`) |
+
+The Compute Engine default SA and any SA with `roles/cloudbuild.builds.builder` satisfy both tags. A custom SA needs the 3 build perms (via custom role or IAM binding) plus a `roles/storage.objectViewer` grant on the auto-created `gcf-v2-sources-*` bucket for `is_cf_v2_build_capable`. See [exploit_cloudfunctions_function_as_sa](Exploit-Module-Reference#user-content-exploit_cloudfunctions_function_as_sa) for the full permission details.
 
 More optional fields and their full v5 semantics: [Combo Field Reference](OpenGraph-Developer-Reference#user-content-combo-field-reference). For the real shipping combo rules (`RESET_COMPUTE_STARTUP_SA`, `CREATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA`, …), see the [worked examples](OpenGraph-Developer-Reference#user-content-combo-rules--viaresource-updateexisting-paths).
 
