@@ -1,6 +1,6 @@
 # Logging & Verbosity
 
-Four independent knobs control what you see on screen and what gets written to disk. Mix them freely:
+Four independent controls shape what you see on screen and what gets written to disk. Mix them freely:
 
 ```bash
 modules run enum_cloudstorage --buckets -v                    # 1. verbosity: add [DEBUG] lines

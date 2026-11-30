@@ -25,22 +25,23 @@ Two modules do the work:
 
 ## Table of Contents
 
-- [TLDR: What's in the Graph (and Which Knob to Flip)](#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip)
+- [TLDR: What's in the Graph (and Which Flag to Flip)](#user-content-tldr-whats-in-the-graph-and-which-flag-to-flip)
 - [Graphing Strategy](#user-content-graphing-strategy)
 - [Importing Data (Data Sources)](#user-content-importing-data-data-sources)
 - [Main Command](#user-content-main-command)
 - [Build From a Cloud Asset Inventory Export File](#user-content-build-from-a-cloud-asset-inventory-export-file)
 - [OpenGraph Node Customize TLDR](#user-content-opengraph-node-customize-tldr)
 - [Core Flags](#user-content-core-flags)
+- [Pentesting with Limited Permissions](#user-content-pentesting-with-limited-permissions)
 - [Edge Categories](#user-content-edge-categories)
 - [Step-Selective Flags](#user-content-step-selective-flags)
 - [Cross-Project Service Account Usage](#user-content-cross-project-service-account-usage)
 - [Text-Based Path Analysis (No BloodHound UI)](#user-content-text-based-path-analysis-no-bloodhound-ui)
 - [OpenGraph Reference Pages](#user-content-opengraph-reference-pages)
 
-## TLDR: What's in the Graph (and Which Knob to Flip)
+## TLDR: What's in the Graph (and Which Flag to Flip)
 
-A bare `process_og_gcpwn_data` builds a high-signal **privilege-escalation graph** — the edges that answer *who can become whom*. You get the `priv_escalation` rule edges, the collapsed `ROLE_OWNER` / `ROLE_EDITOR` edges, and one data-read edge, `CAN_READ_SECRET_DATA`. Noisier edges (resource-only setIamPolicy, owner/editor fan-out to non-identity resources) are trimmed. Everything else is opt-in with the knobs below.
+A bare `process_og_gcpwn_data` builds a high-signal **privilege-escalation graph** — the edges that answer *who can become whom*. You get the `priv_escalation` rule edges, the collapsed `ROLE_OWNER` / `ROLE_EDITOR` edges, and one data-read edge, `CAN_READ_SECRET_DATA`. Noisier edges (resource-only setIamPolicy, owner/editor fan-out to non-identity resources) are trimmed. Everything else is opt-in with the flags below.
 
 ```bash
 # The default graph (no extra flags)
@@ -59,6 +60,7 @@ modules run process_og_gcpwn_data --reset --out Bloodhound_Output
 | `--deny-policies` | Applies IAM v2 Deny Policies as a final allow-minus-deny filter (needs deny policies collected by `enum_gcp_policy_bindings`). |
 | `--low-memory` | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output. |
 | `--exclude-service-agents` | Drops Google-managed service-agent nodes + their edges. |
+| `--ignore-prereqs` | Skip pre-condition checks on target SAs — emit an edge even when the SA is not confirmed build-compatible or lacks execution permissions. Use during pentests or when enumeration was limited (see [below](#user-content-pentesting-with-limited-permissions)). |
 
 > **"Rules evaluated" is not "edges graphed."** Startup prints e.g. `32 single-permission rules` / `52 combo rules` — the count of rules the matcher *ran*, not edges drawn. Six single-perm rules are resource-only setIamPolicy edges, matched then trimmed unless `--include-resource-iam`. Full trimming logic: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
 
@@ -206,7 +208,7 @@ modules run process_og_node_color_images
 
 ## Core Flags
 
-Behaviour-shaping flags are in the [TLDR knob table](#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip) above. Three more control output and rebuild:
+Behaviour-shaping flags are in the [TLDR flag table](#user-content-tldr-whats-in-the-graph-and-which-flag-to-flip) above. Three more control output and rebuild:
 
 - `-o` / `--out <dir>` — output directory.
 - `--reset` — clear existing OpenGraph rows before building.
@@ -221,6 +223,30 @@ modules run process_og_gcpwn_data --use-existing-opengraph-db --out Bloodhound_O
 ```
 
 Every flag with its full description: [Process Module Reference → process_og_gcpwn_data](Process-Module-Reference#user-content-process_og_gcpwn_data).
+
+## Pentesting with Limited Permissions
+
+Some edges have **pre-conditions** beyond the basic IAM permission check: for example, the Cloud Functions edge only fires when the target SA is flagged as build-compatible, and the Infrastructure Manager edge checks whether the SA holds the IM state-backend permissions. These flags are populated during enumeration; if you ran with limited access or skipped certain modules, the data may simply not be there.
+
+Use `--ignore-prereqs` to tell the graph builder to emit those edges regardless:
+
+```bash
+# Pentest run — skip SA pre-condition checks so no edge is silently dropped
+modules run process_og_gcpwn_data --expand-inherited --reset --ignore-prereqs --out Bloodhound_Output
+```
+
+**What this skips:**
+
+- `resource_metadata_require` flags on `act_as` selectors — e.g. `is_cf_build_capable` (Cloud Functions), `is_im_sa_capable` (Infrastructure Manager), `is_cf_v2_build_capable` (Cloud Run Functions v2).
+- `target_requires_permissions` filters — e.g. a Cloud Deploy target SA must have `storage.objects.get` for the predeploy hook to execute.
+
+**What it does not skip:**
+
+- The core permission requirement (the attacker must still hold the IAM permissions).
+- The `act_as` requirement (`iam.serviceAccounts.actAs` on the target SA) — that is an IAM-level check, not a pre-condition.
+- Scope and project checks.
+
+> **Note:** Edges emitted with `--ignore-prereqs` may not be exploitable in practice if the target SA genuinely lacks the supporting permission or capability. Use this flag to surface potential paths during a pentest, then validate each path manually.
 
 ## Edge Categories
 

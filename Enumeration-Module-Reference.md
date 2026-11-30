@@ -125,7 +125,7 @@ This page is the operator-facing catalog for all enumeration, orchestrator, and 
 
 **Supported Flags**
 
-The flags are grouped below by purpose. For the common path you only need **Module selection** and the **IAM / detail** toggles; the Resource Manager allowlist knobs are tucked into a collapsible block.
+The flags are grouped below by purpose. For the common path you only need **Module selection** and the **IAM / detail** toggles; the Resource Manager allowlist flags are tucked into a collapsible block.
 
 #### Module selection
 
@@ -147,7 +147,7 @@ The flags are grouped below by purpose. For the common path you only need **Modu
 | `--parallel-services` | Enumerate services concurrently across projects with N workers (default `1` = sequential). Prints a resume token at start. | int, default `1` |
 | `--resume` | Resume a prior `--parallel-services` run by its token: re-runs ONLY the units left incomplete. | token string |
 | `--list-tokens` | List saved resume tokens (interrupted/failed parallel runs) and exit. | `store_true` |
-| `--stop-on-denied` | **Speed knob:** on the FIRST 403 permission-denied in a service's region/zone fan-out, skip that service's remaining regions (treat like a disabled API) instead of probing every region. OFF by default (a denial in one region doesn't prove denial in another). | `store_true` |
+| `--stop-on-denied` | **Speed flag:** on the FIRST 403 permission-denied in a service's region/zone fan-out, skip that service's remaining regions (treat like a disabled API) instead of probing every region. OFF by default (a denial in one region doesn't prove denial in another). | `store_true` |
 
 #### Downloads
 

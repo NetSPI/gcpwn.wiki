@@ -175,6 +175,11 @@ gcpwn --module process_gcp_iam_bindings --workspace WORKSPACE_NAME --cred CRED_N
 gcpwn --module process_og_gcpwn_data --workspace WORKSPACE_NAME --cred CRED_NAME \
   --expand-inherited --reset --out ./gcpwn_output/opengraph
 
+# Pentesting or limited enum? Add --ignore-prereqs to skip SA pre-condition checks
+# and surface all potential paths even when supporting permission data wasn't collected
+# gcpwn --module process_og_gcpwn_data --workspace WORKSPACE_NAME --cred CRED_NAME \
+#   --expand-inherited --reset --ignore-prereqs --out ./gcpwn_output/opengraph
+
 # Analyze attack paths as TEXT (no BloodHound UI needed) — e.g. who can reach roles/owner
 gcpwn --module process_og_attack_paths \
   --graph-json ./gcpwn_output/opengraph/opengraph_opengraph.json --summary
@@ -284,14 +289,23 @@ modules run enum_gcp_policy_bindings --ensure-tree
 modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
 ```
 
-By default this builds a high-signal privilege-escalation graph: it keeps the edges that matter for escalation (impersonating a service account, modifying IAM, running code as a service account), collapses the broad owner/editor grants, and adds "who can read secret values." Want more than the defaults? Opt in with knobs:
+By default this builds a high-signal privilege-escalation graph: it keeps the edges that matter for escalation (impersonating a service account, modifying IAM, running code as a service account), collapses the broad owner/editor grants, and adds "who can read secret values." Want more than the defaults? Opt in with flags:
 
 ```bash
 # Include everything, including the broad/noisy edges hidden by default
 modules run process_og_gcpwn_data --expand-inherited --include-all --out Bloodhound_Output
 ```
 
-What each knob changes: [OpenGraph Overview → What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip). Full default set: [Default Priv-Escalation Mode](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
+**Pentesting or limited enumeration?** Some edges have pre-conditions beyond the basic IAM check — for example, Cloud Functions edges only fire when the target SA is confirmed build-compatible, and Cloud Deploy edges check whether the target SA holds minimum execution permissions. If you ran with limited access or skipped certain modules, those flags may not be populated and paths will be silently dropped. Add `--ignore-prereqs` to emit those edges regardless:
+
+```bash
+# Pentest run — skip SA pre-condition checks so no edge is dropped due to missing enum data
+modules run process_og_gcpwn_data --expand-inherited --reset --ignore-prereqs --out Bloodhound_Output
+```
+
+For example, enabling `--ignore-prereqs` means the tool will NOT check whether the target SA has been confirmed as Cloud Functions build-compatible (`is_cf_build_capable`), or whether it holds the minimum Cloud Deploy execution permission (`storage.objects.get`). Edges that would normally be suppressed due to unmet pre-conditions will appear in the graph — useful when you want to surface all *potential* paths even if some may not be exploitable without the supporting permissions in place.
+
+What each flag changes: [OpenGraph Overview → What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-flag-to-flip). Full default set: [Default Priv-Escalation Mode](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
 
 Optional (first-time BloodHound node styling): push custom node attributes to your BloodHound instance. You can get the `BLOODHOUND_BEARER_TOKEN` from a logged-in BloodHound session — grab the bearer token from the `Authorization` header of any BloodHound HTTP request, visible in your browser's network tab.
 

@@ -206,9 +206,9 @@ modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Ou
 
 Run this first. `--expand-inherited` is recommended so org/folder IAM bindings fan down to every project under them. `-o/--out` is an **output directory**; files are written into it as `opengraph_<folder_name>.json`.
 
-By default this builds a **high-signal privilege-escalation graph** — it keeps the edges that matter most for escalation (service-account impersonation, IAM modification, and code-execution-as-a-service-account), collapses `ROLE_OWNER`/`ROLE_EDITOR`, and adds `CAN_READ_SECRET_DATA`. Everything else is opt-in via knobs like `--edge-categories`, `--include-resource-iam`, and `--include-all`.
+By default this builds a **high-signal privilege-escalation graph** — it keeps the edges that matter most for escalation (service-account impersonation, IAM modification, and code-execution-as-a-service-account), collapses `ROLE_OWNER`/`ROLE_EDITOR`, and adds `CAN_READ_SECRET_DATA`. Everything else is opt-in via flags like `--edge-categories`, `--include-resource-iam`, and `--include-all`.
 
-- What the default graph contains + which knob to flip: [OpenGraph Overview](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip)
+- What the default graph contains + which flag to flip: [OpenGraph Overview](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-flag-to-flip)
 - Every `process_og_gcpwn_data` flag: [Process Module Reference](Process-Module-Reference#user-content-process_og_gcpwn_data)
 - Install BloodHound CE: https://bloodhound.specterops.io/get-started/quickstart/community-edition-quickstart
 

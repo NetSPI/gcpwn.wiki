@@ -20,7 +20,7 @@ A bare run (no flags) builds the high-signal privilege-escalation graph — see 
 | `--expand-inherited` | Pushes org/folder grants **down** to every folder/project under them, so an inherited grant draws real edges where it actually applies. Each descendant gets its own binding node with a `#src:<source>` tag. |
 | `--include-all` | Keeps generic (non-escalation) IAM binding edges, plus the `include_all_only` rules (currently just `CAN_CREATE_SA_OIDC_TOKEN`). Does **not** reveal resource-only setIamPolicy edges — use `--include-resource-iam` for those. |
 
-The other graph-shaping flags (`--edge-categories`, `--include-resource-iam`, `--cond-eval`, `--deny-policies`, `--low-memory`, `--exclude-service-agents`) live in the canonical table: [What's in the Graph (and Which Knob to Flip)](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-knob-to-flip).
+The other graph-shaping flags (`--edge-categories`, `--include-resource-iam`, `--cond-eval`, `--deny-policies`, `--low-memory`, `--exclude-service-agents`) live in the canonical table: [What's in the Graph (and Which Flag to Flip)](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-flag-to-flip).
 
 ## `--expand-inherited`
 

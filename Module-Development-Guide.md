@@ -188,7 +188,7 @@ def run_module(user_args, session):
 ```
 
 Each `Component` (`gcpwn/core/utils/enum_framework.py`) maps a CLI flag
-(`--<key>`) to a `GcpListResource` subclass plus knobs:
+(`--<key>`) to a `GcpListResource` subclass plus options:
 
 - `scope`: `REGION` (fan out `list` across regions), `PROJECT` (single global
   list), or `NESTED` (list under every parent component's rows — e.g. Spanner
