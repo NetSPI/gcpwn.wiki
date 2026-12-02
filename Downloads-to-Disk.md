@@ -6,7 +6,7 @@ Add `--download` to any enumeration to pull the actual file **contents** — buc
 modules run enum_all --iam --download    # enumerate everything, and pull every artifact it finds
 ```
 
-**On this page:** [Common workflow](#user-content-common-download-workflow) · [Cloud Logging](#user-content-cloud-logging-downloads-capped-per-log) · [token scoping](#user-content-enum_all-download-token-scoping) · [`--download-timeout`](#user-content-capping-download-time---download-timeout) · [Google Drive](#user-content-google-drive-content---download-google-drive) · [token categories](#user-content-download-token-categories) · [output location](#user-content-output-location) · [folder layout](#user-content-folder-layout-what-you-will-see) · [paths by token](#user-content-common-download-paths-by-token)
+**On this page:** [Common workflow](#user-content-common-download-workflow) · [Cloud Logging](#user-content-cloud-logging-downloads-capped-per-log) · [token scoping](#user-content-enum_all-download-token-scoping) · [`--download-timeout`](#user-content-capping-download-time---download-timeout) · [`--max-blobs`](#user-content-capping-cloud-storage-blob-count---max-blobs) · [Google Drive](#user-content-google-drive-content---download-google-drive) · [token categories](#user-content-download-token-categories) · [output location](#user-content-output-location) · [folder layout](#user-content-folder-layout-what-you-will-see) · [paths by token](#user-content-common-download-paths-by-token)
 
 ## Common Download Workflow
 
@@ -80,6 +80,25 @@ modules run enum_all --download content --download-timeout 60
 </details>
 
 `--download-timeout` is a top-level `enum_all` / `enum_gcp` flag: set it once and it applies to **every** download type the run touches. It composes with `--download`/`--dont-download` scoping and with per-service caps like Cloud Logging's `--download-limit`.
+
+## Capping Cloud Storage Blob Count (`--max-blobs`)
+
+Controls how many objects gcpwn **lists** per bucket (independent of `--download`):
+
+```bash
+modules run enum_all --max-blobs 10000     # stop listing each bucket after 10,000 objects
+modules run enum_all --max-blobs 0         # no limit — enumerate every object in every bucket
+modules run enum_cloudstorage --blobs --max-blobs 0
+```
+
+The default is **40,000 objects per bucket**. When a bucket hits the cap, gcpwn prints a yellow warning and moves on to the next bucket. The cap applies to both the standard GCS API path and the HMAC/XML-API path.
+
+This is distinct from `--download-timeout` (which limits *download time* after listing) — `--max-blobs` limits *how many objects are listed* in the first place. Both can be combined:
+
+```bash
+# List at most 5,000 objects per bucket AND spend at most 60s downloading each bucket
+modules run enum_all --download --max-blobs 5000 --download-timeout 60
+```
 
 ## Google Drive Content (`--download-google-drive`)
 

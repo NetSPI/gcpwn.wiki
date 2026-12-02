@@ -157,6 +157,7 @@ The flags are grouped below by purpose. For the common path you only need **Modu
 | `--dont-download` | Exclude download tokens/categories from `--download`. | comma-separated |
 | `--download-output` | Output directory for downloaded artifacts. | string path |
 | `--download-timeout` | Per-unit wall-clock cap (seconds) on downloads: skip the rest of a unit and move on once it is exceeded. **Per bucket** for Cloud Storage; **per download type, per project** for every other service. `0`/unset = unlimited. See [Downloads-to-Disk](Downloads-to-Disk). | int seconds, default `0` |
+| `--max-blobs` | Per-bucket cap on the number of blobs enumerated. When a bucket hits the cap, gcpwn prints a warning and moves to the next bucket. Pass `0` for no limit. Also accepted by `enum_cloudstorage` and `enum_gcp`. | int, default `40000` |
 | `--download-google-drive` | **Opt-in** Google Drive in the Workspace phase: runs `enum_drive --all-users --download` (lists AND downloads Drive file *content* for every cached user). OFF by default so Drive files are never pulled by accident; separate from the GCP `--download` categories. | `store_true` |
 
 #### IAM / detail / misc
@@ -617,10 +618,13 @@ The examples use `WORKSPACE_NAME`, `CRED_NAME`, and `PROJECT_ID` as placeholders
 
 - **Service Group:** `Cloud Storage`
 - **What It Does:** Enumerates Cloud Storage HMAC keys, buckets, and their blobs (standard API or HMAC/XML access mode), and can download blob contents. HMAC key secrets and bucket contents are prime loot; recovered HMAC credentials enable S3-compatible bucket access outside normal IAM.
-- **Key Flags:** Component selectors `--hmac-keys` / `--buckets` / `--blobs`; manual `--access-keys` / `--bucket-names` / `--blob-names`(`-file`); HMAC access via `--access-id` + `--hmac-secret` (and `--list-hmac-secrets`); `--get`; `--iam` (buckets); `--download` with `--output` / `--file-size` / `--good-regex` / `--time-limit` / `--threads`.
+- **Key Flags:** Component selectors `--hmac-keys` / `--buckets` / `--blobs`; manual `--access-keys` / `--bucket-names` / `--blob-names`(`-file`); HMAC access via `--access-id` + `--hmac-secret` (and `--list-hmac-secrets`); `--get`; `--iam` (buckets); `--download` with `--output` / `--file-size` / `--good-regex` / `--time-limit` / `--threads`; `--max-blobs N` (per-bucket blob cap, default `40000`; use `0` for no limit — if the cap is hit a warning is printed and enumeration moves on to the next bucket).
 - **Example:**
   ```bash
   modules run enum_cloudstorage --buckets --blobs --download --good-regex '.*\.(env|json|pem)$' --output loot/
+
+  # Enumerate all blobs with no cap (large buckets)
+  modules run enum_cloudstorage --blobs --max-blobs 0
   ```
 
 #### `enum_dataflow_core`
@@ -726,11 +730,17 @@ The examples use `WORKSPACE_NAME`, `CRED_NAME`, and `PROJECT_ID` as placeholders
 #### `enum_memorystore`
 
 - **Service Group:** `Memorystore`
-- **What It Does:** Enumerates Memorystore for Redis instances (`redis_v1`) and Redis Clusters (distinct `redis_cluster_v1` API) across regions, capturing host/port, state, and — notably — `auth_enabled` and the actual `auth_string`, exposing usable Redis credentials and reachable endpoints.
-- **Key Flags:** Component selectors `--instances`/`--clusters` (default both); region scope `--all-regions` | `--regions-list r1,r2` | `--regions-file <file>`; manual ids `--redis-instance-names` (`projects/<pid>/locations/<loc>/instances/<name>`), `--redis-cluster-names` (`LOCATION/CLUSTER_ID` or full path); `--get`; `-v/--debug`.
+- **What It Does:** Enumerates three distinct Memorystore products: Redis instances (`redis.googleapis.com`), Redis Clusters (`redis_cluster_v1`), and Valkey instances (`memorystore.googleapis.com`). For Redis, captures `auth_enabled` and the actual `auth_string`, exposing usable credentials and reachable endpoints. For Valkey, captures `authorization_mode` and `transit_encryption_mode` — `AUTH_DISABLED` / `TRANSIT_ENCRYPTION_DISABLED` are key attack signals.
+- **Key Flags:** Component selectors `--instances` / `--clusters` / `--valkey` (default all three); region scope `--all-regions` | `--regions-list r1,r2` | `--regions-file <file>`; manual ids `--redis-instance-names`, `--redis-cluster-names`, `--valkey-instance-names`; `--get`; `-v/--debug`.
+- **`--modules` tokens:** `redis`, `memorystore`, or `valkey` — all three route to this module via `enum_all`.
+- **Region note:** By default the module discovers available regions via the redis.googleapis.com API and fans out per-region. Valkey (`memorystore.googleapis.com`) does not support wildcard location aggregation, so per-region enumeration is always used. Use `--regions-list` to narrow scope to known regions.
 - **Example:**
   ```bash
-  modules run enum_memorystore --instances --regions-list us-central1
+  # All three products
+  modules run enum_memorystore --instances --clusters --valkey --all-regions
+
+  # Valkey only, specific region
+  modules run enum_memorystore --valkey --regions-list us-central1
   ```
 
 #### `enum_oracledatabase`

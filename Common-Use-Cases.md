@@ -79,7 +79,13 @@ modules run enum_gcp --iam --download --dont-download secrets
 
 # Cap the time spent on each download so one giant bucket can't stall the run (seconds)
 modules run enum_gcp --iam --download --download-timeout 60
+
+# Cap how many blobs are enumerated per bucket (default 40,000; 0 = no limit)
+modules run enum_gcp --iam --download --max-blobs 10000
+modules run enum_gcp --iam --download --max-blobs 0        # enumerate all blobs regardless of count
 ```
+
+> **Blob enumeration cap:** `--max-blobs` limits how many objects gcpwn lists per Cloud Storage bucket (default **40,000**). When a bucket hits the cap, a warning is printed and enumeration moves to the next bucket. Use `--max-blobs 0` to remove the cap entirely. Also accepted by `enum_cloudstorage` and `enum_gcp` directly.
 
 Full category list: [Downloads to Disk → Download Token Categories](Downloads-to-Disk#user-content-download-token-categories).
 
