@@ -233,7 +233,8 @@ By default, all pre-condition checks are **off** — edges emit based on IAM bin
 | Token | What it enforces |
 |---|---|
 | `all` | All pre-conditions (equivalent to bare `--add-context`) |
-| `resource-metadata` | Resource state flags (`is_cf_build_capable`, `is_im_sa_capable`, `has_node_sa`, etc.) |
+| `resource-metadata` | Resource state/configuration flags (`has_node_sa`, `has_workload_pool`, `has_active_execution`) |
+| `prereq-sa` | SA capability prerequisites required for the attack chain to work (`is_cf_build_capable`, `is_cf_v2_build_capable`, `is_im_sa_capable`) |
 | `target-perms` | Target SA minimum permission checks (`target_requires_permissions`) |
 | `service-agent` | Service agent configuration checks (`service_agent_requirements`) |
 
@@ -253,7 +254,8 @@ modules run process_og_gcpwn_data --expand-inherited --reset --add-context resou
 
 **What the tokens enforce:**
 
-- **`resource-metadata`** — `resource_metadata_require` flags on edge selectors, e.g. `is_cf_build_capable` (Cloud Functions V1 build SA check), `is_im_sa_capable` (Infrastructure Manager service agent actAs check), `has_node_sa` (GKE node pool SA check), `has_workload_pool` (Workload Identity check).
+- **`resource-metadata`** — resource state/configuration flags, e.g. `has_node_sa` (GKE node pool SA check), `has_workload_pool` (Workload Identity check), `has_active_execution` (Cloud Run Job active execution check).
+- **`prereq-sa`** — SA capability prerequisites required for the exploitation chain, e.g. `is_cf_build_capable` (Cloud Functions V1 build SA check), `is_cf_v2_build_capable` (Cloud Functions V2 build SA check), `is_im_sa_capable` (Infrastructure Manager service agent actAs check).
 - **`target-perms`** — `target_requires_permissions` filters, e.g. the Dataflow edge requires the target SA to hold `dataflow.jobs.get`, the Vertex KFP edge requires `aiplatform.metadataStores.get`.
 - **`service-agent`** — `service_agent_requirements` checks: verifies that a GCP service agent (e.g. the Cloud Deploy or InfraManager service agent) holds the permissions it needs to execute the attack. For `auto_granted: false` agents, the edge is suppressed if no evidence of the grant was collected.
 

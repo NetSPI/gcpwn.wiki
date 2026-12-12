@@ -4,15 +4,12 @@ By default, `process_og_gcpwn_data` emits edges based solely on IAM bindings —
 
 ---
 
-## Category 1: Resource Metadata Flags (`resource-metadata`)
+## Category 1: Resource State Flags (`resource-metadata`)
 
-These flags are computed at graph-build time (stage 2) from already-enumerated data and stamped onto resource or principal nodes. When the `resource-metadata` check is enabled and a flag is required by an edge rule but is absent or false on the target, the edge is suppressed.
+These flags describe the actual state or configuration of a resource — did `enum_gke` find node pools with custom SAs? Does the cluster have Workload Identity enabled? When the `resource-metadata` check is enabled and a flag is required by an edge rule but is absent or false on the target, the edge is suppressed.
 
 | Flag | Description | Edges that require it | How it gets set |
 |---|---|---|---|
-| `is_cf_build_capable` | The service account has the minimum permissions to act as a Cloud Functions V1 build SA: `artifactregistry.repositories.downloadArtifacts`, `artifactregistry.repositories.uploadArtifacts`, `logging.logEntries.create`. | `CREATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA`, `UPDATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA` | Requires `enum_gcp_policy_bindings` to have run. Computed from SA IAM bindings at project scope in stage 2. |
-| `is_cf_v2_build_capable` | Same as `is_cf_build_capable` plus `storage.objects.get` coverage on the `gcf-v2-sources-{PROJECT_NUMBER}-{REGION}` staging bucket — either via a project-scoped storage role or an explicit bucket-level grant. | `CREATE_CLOUDRUN_SERVICE_FUNC_AS_SA`, `UPDATE_CLOUDRUN_SERVICE_FUNC_AS_SA` | Same as above, plus bucket-level policy rows from the GCF V2 staging bucket. |
-| `is_im_sa_capable` | The Infrastructure Manager service agent (`service-PROJECT_NUMBER@gcp-sa-config.iam.gserviceaccount.com`) has `iam.serviceAccounts.actAs` on the target SA — either directly or via a broad project-level role. Without this, IM cannot deploy resources as the target SA even if the caller has `actAs`. | `CREATE_INFRA_MANAGER_DEPLOYMENT_AS_SA` | Requires `enum_gcp_policy_bindings`. Computed from SA-level and project-level IAM bindings involving the `gcp-sa-config` agent. |
 | `has_node_sa` | The GKE cluster has at least one node pool with a non-default service account configured (`config_service_account` in `gke_node_pools`). Edges targeting clusters running as the default Compute SA are not useful. | `CREATE_GKE_POD_STEAL_NODE_SA`, `ATTACH_GKE_POD_STEAL_NODE_SA`, `IMPERSONATE_SYSTEM_MASTERS_GROUP` | Requires `enum_gke` to have enumerated node pools. Read from `gke_node_pools.config_service_account`. |
 | `has_workload_pool` | The GKE cluster has Workload Identity enabled (`workload_pool` column is non-empty in `gke_clusters`). | `EXCHANGE_KSA_TOKEN_VIA_WIF` | Requires `enum_gke`. Read directly from `gke_clusters.workload_pool`. |
 | `has_active_execution` | The Cloud Run Job currently has at least one running execution. Implemented in the pipeline but no edge currently uses it. | *(reserved)* | Requires `enum_cloudrun`. Computed from `cloudrun_job_executions`. |
@@ -21,7 +18,21 @@ These flags are computed at graph-build time (stage 2) from already-enumerated d
 
 ---
 
-## Category 2: Target SA Permission Checks (`target-perms`)
+## Category 2: SA Capability Prerequisites (`prereq-sa`)
+
+These flags check whether a **prerequisite service account** — not the target SA, but one required for the attack chain to work — has the minimum permissions to do its job. For example, Cloud Functions deployment requires a Cloud Build SA with specific project-level permissions; if that SA doesn't have them, the build fails before you ever reach the target. When this check is enabled, the edge fires only if that capability was confirmed during enumeration.
+
+| Flag | Description | Edges that require it | How it gets set |
+|---|---|---|---|
+| `is_cf_build_capable` | A service account in the project has the minimum permissions to act as a Cloud Functions V1 build SA: `artifactregistry.repositories.downloadArtifacts`, `artifactregistry.repositories.uploadArtifacts`, `logging.logEntries.create`. | `CREATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA`, `UPDATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA` | Requires `enum_gcp_policy_bindings` to have run. Computed from SA IAM bindings at project scope in stage 2. |
+| `is_cf_v2_build_capable` | Same as `is_cf_build_capable` plus `storage.objects.get` coverage on the `gcf-v2-sources-{PROJECT_NUMBER}-{REGION}` staging bucket — either via a project-scoped storage role or an explicit bucket-level grant. | `CREATE_CLOUDRUN_SERVICE_FUNC_AS_SA`, `UPDATE_CLOUDRUN_SERVICE_FUNC_AS_SA` | Same as above, plus bucket-level policy rows from the GCF V2 staging bucket. |
+| `is_im_sa_capable` | The Infrastructure Manager service agent (`service-PROJECT_NUMBER@gcp-sa-config.iam.gserviceaccount.com`) has `iam.serviceAccounts.actAs` on the target SA — either directly or via a broad project-level role. Without this, IM cannot deploy resources as the target SA even if the caller has `actAs`. | `CREATE_INFRA_MANAGER_DEPLOYMENT_AS_SA` | Requires `enum_gcp_policy_bindings`. Computed from SA-level and project-level IAM bindings involving the `gcp-sa-config` agent. |
+
+**Opt-in token:** `--add-context prereq-sa`
+
+---
+
+## Category 3: Target SA Permission Checks (`target-perms`)
 
 These checks verify that the **target SA** (the one being impersonated via `actAs`) actually holds specific permissions observed in `member_permissions_summary`. The rationale: the attack is not exploitable if the target SA lacks a permission needed for the exfiltration step.
 
@@ -37,7 +48,7 @@ If `member_permissions_summary` was not populated (requires `process_gcp_iam_bin
 
 ---
 
-## Category 3: Service Agent Requirements (`service-agent`)
+## Category 4: Service Agent Requirements (`service-agent`)
 
 GCP service agents are GCP-managed service accounts that orchestrate the execution of an attack primitive on behalf of the user. Many edges have `service_agent_requirements` entries in `og_defined_edges.json` that describe what the service agent must have. These are evaluated as actual graph filters when `--add-context service-agent` is set.
 
@@ -93,7 +104,8 @@ modules run process_og_gcpwn_data --expand-inherited --reset --out output.json \
 ```
 
 **When to use each:**
-- **`resource-metadata`**: you ran a full enum and want Cloud Functions / GKE / InfraManager edges to require confirmed resource properties (build SA capability, node SA presence, workload pool). Without it, those edges fire on binding alone.
+- **`resource-metadata`**: you ran `enum_gke` and want GKE pod-escape / Workload Identity edges to only fire for clusters that actually have custom node SAs or Workload Identity configured.
+- **`prereq-sa`**: you ran full IAM enumeration and want Cloud Functions / InfraManager edges to require a confirmed build-capable SA in the project. Without it, the edge fires even if no SA with the right build permissions exists.
 - **`target-perms`**: `process_gcp_iam_bindings` was run so `member_permissions_summary` is populated. Enables filtering Vertex/Dataflow edges to target SAs that actually hold the required runtime permissions.
 - **`service-agent`**: service agent IAM bindings were enumerated. Enables suppression of edges where the required GCP-managed agent binding is absent.
 - **`all`**: use after a thorough enum (policy bindings + node pools + build SA data). Produces the highest-fidelity graph with the fewest false positives. Without thorough enum data, `all` can suppress real paths — start with the default and narrow down.
@@ -106,6 +118,6 @@ modules run process_og_gcpwn_data --expand-inherited --reset --out output.json \
 
 `SRC_SA` has `cloudfunctions.functions.create` + `cloudfunctions.functions.call` + `iam.serviceAccounts.actAs` on `build-sa@PROJECT_ID.iam.gserviceaccount.com`. Even though `build-sa` only has `roles/viewer` and lacks `artifactregistry.repositories.uploadArtifacts`, the edge `SRC_SA → CREATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA → build-sa` is **emitted** — the IAM binding is present.
 
-**With `--add-context resource-metadata`:**
+**With `--add-context prereq-sa`:**
 
 The pipeline computes `is_cf_build_capable = false` for `build-sa` (missing the required artifact registry permissions). The `CREATE_AND_INVOKE_CLOUDFUNCTION_V1_AS_SA` edge is **suppressed**. This avoids a false positive: the deployment would fail at runtime because the build SA cannot push to Artifact Registry.
