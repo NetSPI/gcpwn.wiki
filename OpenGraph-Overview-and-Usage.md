@@ -60,7 +60,7 @@ modules run process_og_gcpwn_data --reset --out Bloodhound_Output
 | `--deny-policies` | Applies IAM v2 Deny Policies as a final allow-minus-deny filter (needs deny policies collected by `enum_gcp_policy_bindings`). |
 | `--low-memory` | Streams the multi-permission (combo) edge pass rule-by-rule for lower peak RAM on very large graphs. Byte-identical output. |
 | `--exclude-service-agents` | Drops Google-managed service-agent nodes + their edges. |
-| `--ignore-prereqs` | Skip pre-condition checks on target SAs — emit an edge even when the SA is not confirmed build-compatible or lacks execution permissions. Use during pentests or when enumeration was limited (see [below](#user-content-pentesting-with-limited-permissions)). |
+| `--add-context` | Opt into pre-condition checks (off by default). Pass tokens (`resource-metadata`, `target-perms`, `service-agent`, `all`) to enforce specific categories. Use after a thorough enum to tighten the graph (see [below](#user-content-pentesting-with-limited-permissions)). |
 
 > **"Rules evaluated" is not "edges graphed."** Startup prints e.g. `32 single-permission rules` / `52 combo rules` — the count of rules the matcher *ran*, not edges drawn. Six single-perm rules are resource-only setIamPolicy edges, matched then trimmed unless `--include-resource-iam`. Full trimming logic: [Default Behavior](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
 
@@ -224,29 +224,48 @@ modules run process_og_gcpwn_data --use-existing-opengraph-db --out Bloodhound_O
 
 Every flag with its full description: [Process Module Reference → process_og_gcpwn_data](Process-Module-Reference#user-content-process_og_gcpwn_data).
 
-## Pentesting with Limited Permissions
+## Context Checks and Graph Accuracy
 
-Some edges have **pre-conditions** beyond the basic IAM permission check: for example, the Cloud Functions edge only fires when the target SA is flagged as build-compatible, and the Infrastructure Manager edge checks whether the SA holds the IM state-backend permissions. These flags are populated during enumeration; if you ran with limited access or skipped certain modules, the data may simply not be there.
+Some edges have **pre-conditions** beyond the basic IAM permission check: for example, the Cloud Functions edge requires confirming that the Cloud Build SA has the minimum permissions, and the Dataflow edge checks whether the target SA holds a specific runtime permission. These properties are populated during enumeration; if you ran with limited access or skipped certain modules, the data may not be there.
 
-Use `--ignore-prereqs` to tell the graph builder to emit those edges regardless:
+By default, all pre-condition checks are **off** — edges emit based on IAM bindings alone, giving maximum coverage. Use `--add-context` to opt into one or more categories of stricter filtering:
+
+| Token | What it enforces |
+|---|---|
+| `all` | All pre-conditions (equivalent to bare `--add-context`) |
+| `resource-metadata` | Resource state flags (`is_cf_build_capable`, `is_im_sa_capable`, `has_node_sa`, etc.) |
+| `target-perms` | Target SA minimum permission checks (`target_requires_permissions`) |
+| `service-agent` | Service agent configuration checks (`service_agent_requirements`) |
 
 ```bash
-# Pentest run — skip SA pre-condition checks so no edge is silently dropped
-modules run process_og_gcpwn_data --expand-inherited --reset --ignore-prereqs --out Bloodhound_Output
+# Default — no checks, maximum edge coverage (may include false positives)
+modules run process_og_gcpwn_data --expand-inherited --reset --out Bloodhound_Output
+
+# Enforce all checks after a thorough enum (fewer false positives)
+modules run process_og_gcpwn_data --expand-inherited --reset --add-context all --out Bloodhound_Output
+
+# Enforce only resource-metadata flags (you have node pool + build SA data but limited service-agent data)
+modules run process_og_gcpwn_data --expand-inherited --reset --add-context resource-metadata --out Bloodhound_Output
+
+# Enforce resource-metadata and target-perms but not service-agent
+modules run process_og_gcpwn_data --expand-inherited --reset --add-context resource-metadata,target-perms --out Bloodhound_Output
 ```
 
-**What this skips:**
+**What the tokens enforce:**
 
-- `resource_metadata_require` flags on `act_as` selectors — e.g. `is_cf_build_capable` (Cloud Functions), `is_im_sa_capable` (Infrastructure Manager), `is_cf_v2_build_capable` (Cloud Run Functions v2).
-- `target_requires_permissions` filters — e.g. a Cloud Deploy target SA must have `storage.objects.get` for the predeploy hook to execute.
+- **`resource-metadata`** — `resource_metadata_require` flags on edge selectors, e.g. `is_cf_build_capable` (Cloud Functions V1 build SA check), `is_im_sa_capable` (Infrastructure Manager service agent actAs check), `has_node_sa` (GKE node pool SA check), `has_workload_pool` (Workload Identity check).
+- **`target-perms`** — `target_requires_permissions` filters, e.g. the Dataflow edge requires the target SA to hold `dataflow.jobs.get`, the Vertex KFP edge requires `aiplatform.metadataStores.get`.
+- **`service-agent`** — `service_agent_requirements` checks: verifies that a GCP service agent (e.g. the Cloud Deploy or InfraManager service agent) holds the permissions it needs to execute the attack. For `auto_granted: false` agents, the edge is suppressed if no evidence of the grant was collected.
 
-**What it does not skip:**
+**What is never changed:**
 
 - The core permission requirement (the attacker must still hold the IAM permissions).
-- The `act_as` requirement (`iam.serviceAccounts.actAs` on the target SA) — that is an IAM-level check, not a pre-condition.
+- The `act_as` requirement (`iam.serviceAccounts.actAs` on the target SA).
 - Scope and project checks.
 
-> **Note:** Edges emitted with `--ignore-prereqs` may not be exploitable in practice if the target SA genuinely lacks the supporting permission or capability. Use this flag to surface potential paths during a pentest, then validate each path manually.
+> **Note:** With no `--add-context` tokens, the graph surfaces all *potential* paths — useful during a pentest or when enumeration was limited. Add tokens after a thorough enum to validate paths more rigorously; edges that fail a check are suppressed, not flagged.
+
+For a full reference on each pre-condition category, its flags, and which edges use them, see [OpenGraph Context Checks](OpenGraph-Context-Checks).
 
 ## Edge Categories
 

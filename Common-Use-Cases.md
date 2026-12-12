@@ -181,10 +181,9 @@ gcpwn --module process_gcp_iam_bindings --workspace WORKSPACE_NAME --cred CRED_N
 gcpwn --module process_og_gcpwn_data --workspace WORKSPACE_NAME --cred CRED_NAME \
   --expand-inherited --reset --out ./gcpwn_output/opengraph
 
-# Pentesting or limited enum? Add --ignore-prereqs to skip SA pre-condition checks
-# and surface all potential paths even when supporting permission data wasn't collected
+# Full enum run? Add --add-context all to enforce all pre-condition checks (fewer false positives)
 # gcpwn --module process_og_gcpwn_data --workspace WORKSPACE_NAME --cred CRED_NAME \
-#   --expand-inherited --reset --ignore-prereqs --out ./gcpwn_output/opengraph
+#   --expand-inherited --reset --add-context all --out ./gcpwn_output/opengraph
 
 # Analyze attack paths as TEXT (no BloodHound UI needed) — e.g. who can reach roles/owner
 gcpwn --module process_og_attack_paths \
@@ -302,14 +301,14 @@ By default this builds a high-signal privilege-escalation graph: it keeps the ed
 modules run process_og_gcpwn_data --expand-inherited --include-all --out Bloodhound_Output
 ```
 
-**Pentesting or limited enumeration?** Some edges have pre-conditions beyond the basic IAM check — for example, Cloud Functions edges only fire when the target SA is confirmed build-compatible, and Cloud Deploy edges check whether the target SA holds minimum execution permissions. If you ran with limited access or skipped certain modules, those flags may not be populated and paths will be silently dropped. Add `--ignore-prereqs` to emit those edges regardless:
+**Full enum? Use `--add-context` to tighten the graph.** By default, all context checks are off — edges fire whenever the IAM binding exists, regardless of whether supporting resource properties or service agent data were collected. This gives maximum coverage. If you ran a thorough enum (`enum_all --iam`, node pools, build SA data), pass `--add-context all` to enforce all pre-conditions and produce a higher-fidelity graph with fewer false positives:
 
 ```bash
-# Pentest run — skip SA pre-condition checks so no edge is dropped due to missing enum data
-modules run process_og_gcpwn_data --expand-inherited --reset --ignore-prereqs --out Bloodhound_Output
+# Full enum run — enforce all checks for the most accurate graph
+modules run process_og_gcpwn_data --expand-inherited --reset --add-context all --out Bloodhound_Output
 ```
 
-For example, enabling `--ignore-prereqs` means the tool will NOT check whether the target SA has been confirmed as Cloud Functions build-compatible (`is_cf_build_capable`), or whether it holds the minimum Cloud Deploy execution permission (`storage.objects.get`). Edges that would normally be suppressed due to unmet pre-conditions will appear in the graph — useful when you want to surface all *potential* paths even if some may not be exploitable without the supporting permissions in place.
+For example, with `--add-context resource-metadata` the tool WILL check whether the target SA has been confirmed as Cloud Functions build-compatible (`is_cf_build_capable`). Edges that require that confirmation but lack it are suppressed — useful when you want to validate paths rather than surface all potential ones. Without `--add-context`, those same edges fire unconditionally.
 
 What each flag changes: [OpenGraph Overview → What's in the Graph](OpenGraph-Overview-and-Usage#user-content-tldr-whats-in-the-graph-and-which-flag-to-flip). Full default set: [Default Priv-Escalation Mode](OpenGraph-Default-Priv-Escalation-Mode#user-content-default-behavior).
 

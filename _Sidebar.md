@@ -30,10 +30,12 @@
 - [OpenGraph - IAM Conditionals](OpenGraph-IAM-Conditionals)
 - [OpenGraph - Inheritance & Include-All](OpenGraph-Inheritance-and-Include-All)
 - [OpenGraph - Add Your Own Content](OpenGraph-Add-Your-Own-Content)
+- [OpenGraph - Context Checks](OpenGraph-Context-Checks)
 - [OpenGraph - Developer Reference](OpenGraph-Developer-Reference)
 
 ## Development and Operations
 
+- [Database Schema](Database-Schema)
 - [Module Development Guide](Module-Development-Guide)
 - [Troubleshooting and FAQ](Troubleshooting-and-FAQ)
 - [Contributing (Repository)](https://github.com/NetSPI/gcpwn/blob/main/CONTRIBUTING.md)
